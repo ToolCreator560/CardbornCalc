@@ -348,3 +348,15 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!==
   };
   if(SK_app&&SK_desc)Object.defineProperty(SK_app,'innerHTML',{configurable:true,get(){return SK_desc.get.call(this)},set(v){if(SK_typing&&SK_keep(this,v))return;SK_desc.set.call(this,v)}});
 }
+
+// 29) Changing bans (add, remove, clear, switching/importing ban presets) no longer wipes the sim results,
+//     so you can ban the cards that killed you while still looking at the results. Re-run to see the new bans' effect.
+if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!=='undefined'&&typeof document.getElementById==='function'&&!window.__keepResults){
+  window.__keepResults=true;
+  if(typeof BAN_PRESET_invalidate==='function')BAN_PRESET_invalidate=function(){};
+  document.addEventListener('click',e=>{
+    if(!e.target.closest?.('#app [data-ba], #app [data-br]'))return;
+    const kept=state.teams.map(t=>t.result);
+    setTimeout(()=>{let changed=false;state.teams.forEach((t,i)=>{if(!t.result&&kept[i]){t.result=kept[i];changed=true}});if(changed){save();render()}},0);
+  },true);
+}
