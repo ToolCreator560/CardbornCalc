@@ -1,0 +1,323 @@
+// ===== LOCAL PATCH (not from the original author) =====
+// Two community-reported corrections, each with an on/off switch:
+//  1) offFieldNoDeathTriggers: a card that dies while it is NOT the front card (killed by splash / AoE / random-target
+//     effect damage, e.g. Void Angel, Mimic, Burrow Bomber, Nihilus) does NOT trigger its own on-death ability
+//     (revives, explosions, summons). Reported by a player; the original engine triggers them.
+//  2) fractureMultiplier: scales the ESTIMATED Void Fracture values (damage, healing reduction, Shatter damage).
+//     1 = the author's estimates. 4 reproduced a real death at floor 21,185 (Vaeloryn + Janus + Glacial Goliath).
+// Edit the numbers below, save, and reload the page.
+//  3) abilityDamageIgnoresDefenses: damage dealt by an ABILITY (Griffin, Mimic, Quartz Beetle, Void Angel splash, Burrow Bomber...)
+//     ignores dodges, shields, damage reduction, per-hit caps (Iron Legionnaire) and Marionette's redirect. Reported by a player.
+//  4) abilityDamageSkipsGlacial: ability damage does not trigger Glacial Goliath's protection (heal + freeze).
+//  5) duplicateDamageReductionStacks: the SAME damage-reduction ability from several cards stacks (two Spider Queens = 1-(1-x)(1-x))
+//     instead of only the best one counting. Unverified guess based on one reported spider run; switch it off if wrong.
+//  6) spiderExcludedAbilities: Fabled Armored Spider's random Fabled ability can no longer be one of these. Titan's Kindness (no damage
+//     until a card dies) made the spider passive and lost ~97% of those fights in the original engine (~1 in 140 transformations).
+//  7) spiderAllowedAbilities: if set, Armored Spider's random Fabled ability is drawn ONLY from this list (40 abilities seen in a recorded
+//     real run, floors 1-281; none of the other ~100 appeared). Set to null for the full table.
+//  8) gunshinExtraIsPlain: Gunshin's granted second attack is ONE plain hit per attack turn (extra Gunshins don't stack it). It triggers no
+//     ability effects: no on-attack buffs (Blighted Blacksmith), no kill triggers (Caesar's extra attack/shield), no Void Beam etc.
+//     Original engine made it a full extra attack that triggered everything (Caesar could reach 4 attacks, Blacksmith buffed twice).
+//  9) gunshinSpendsCaesarExtra: a NON-fabled Caesar gets ONE extra attack per battle (after his first kill). Gunshin's granted attack uses up that
+//     same slot, so Caesar with Gunshin attacks 3 times total (matches in-game observation), not 4.
+// 10) fabledCaesarExtraOnce: FABLED Caesar also gets only ONE extra attack per battle (after his first kill), like normal Caesar, and Gunshin
+//     spends it too. His Fabled shield and +5% ally buff still happen on every kill. Set false for the card-text behaviour (extra attack every kill).
+// 11) celestialNormalNoSelfBuff: non-fabled Celestial Entity's dodge buff does NOT buff itself (Fabled still buffs itself).
+// 12) celestialRevivedDoubleBuff: a card that has been REVIVED gets Celestial Entity's dodge buff (and heal) twice per dodge for the rest of the battle
+//     (the dead entry and the revived entry both count). Measured in game: Celestial Fury 2,775 ATK -> 3,669 ATK after one Fabled dodge = 1.15 x 1.15.
+//     ASSUMPTION: it stays doubled on later dodges - not confirmed.
+// 13) marionetteSharedPerBattle: Marionette's Puppet Strings works for ONE Marionette per team per battle (whichever redirects first, normal or Fabled).
+//     That one keeps its own count (1 use normal, 2 uses Fabled); every other Marionette on the team never procs. Matches in-game testing.
+// 14) procHitsAreSeparate: Hollow Archer's Soulpierce Arrow (3x) and Quartz Beetle's Crystal Slam (110%/130%) are SEPARATE ability hits that land after
+//     the normal attack (like Griffin's Blinding Dive), so they ignore defenses/dodges/reflects (e.g. Eternal Knight's Fate Reversal) and do not
+//     multiply the normal attack. ASSUMPTION: the normal attack still happens in full. Set false for the original 'multiply the attack' behaviour.
+// 15) nihilusNoPerTurnAoE: Nihilus, the Final Horizon (Point of No Return) no longer deals AoE every turn / on entry (game update). Fabled's 20% per-turn
+//     pulse is removed. The 3-turn charge, the damage reduction while charging, the third-turn AoE (75% / Fabled 100%) and Fabled's -20% enemy damage stay.
+// 16) nihilusRecharges: after the third-turn AoE (fired at the start of Nihilus's 3rd turn, before his attack) the singularity charges again and fires
+//     every 3 of his turns (turns 3, 6, 9 ...). Damage reduction ends at each burst and returns when the next charge starts. Per in-game report.
+// 17) soulpierceIsSeparate: false = Hollow Archer's Soulpierce Arrow is a normal 3x attack (blocked by shields/reductions/reflects like any attack). Quartz Beetle's
+//     Crystal Slam stays a separate hit (procHitsAreSeparate). Per in-game observation of a SFAC Hollow Archer.
+// 18) riftPierceRespectsDefenses: Rift Dragon's pierce is NOT ability damage that bypasses everything - it respects per-hit caps (Iron Legionnaire's Seasoned Veteran), damage
+//     reduction and dodges, even on off-field targets. Fabled pierce is 50% and heals 20% on a kill (was 35%/no heal). Per in-game observation.
+// 19) riftChainStopsOnStun: the Rift Dragon's bonus attacks stop if it gets stunned/frozen mid-chain (e.g. an enemy entering the field with a stun).
+// 20) borrowedAbilitiesSkipEntry: The Crawling Chaos's Borrowed Mask copies a dead ally's ability but must NOT run that ability's "On entry" effect (e.g. a copied Fate Reversal
+//     was arming a second reflect when Chaos later entered the field). The copied ability still works for everything that is not an on-entry trigger. Set false for the old behaviour.
+const PATCH={borrowedAbilitiesSkipEntry:true,riftPierceRespectsDefenses:true,riftChainStopsOnStun:true,soulpierceIsSeparate:false,nihilusRecharges:true,nihilusNoPerTurnAoE:true,procHitsAreSeparate:true,marionetteSharedPerBattle:true,celestialRevivedDoubleBuff:true,celestialNormalNoSelfBuff:true,fabledCaesarExtraOnce:true,gunshinSpendsCaesarExtra:true,gunshinExtraIsPlain:true,spiderAllowedAbilities:["Arachnid Dominion", "Backstab", "Blinding Dive", "Crown of Embers", "Dark Pact", "Dark Ritual", "Double Strike", "Dragon\u2019s Roar", "Fatal Sting", "Field Guardian", "Fine Print", "Flame Wall", "Full Moon Transformation", "Goblin Rally", "Haunting Presence", "Holy Strike", "Inspiring Leadership", "King's Rule", "Lich\u2019s Curse", "Moment of Impact", "Nature\u2019s Guardian", "Paid Security", "Peasant\u2019s Bravery", "Pillage", "Puppet Strings", "Purifying Light", "Radiant Burst", "Raging Tempest", "Raise Dead", "Reflective Coil", "Refraction", "Resilience", "Savage Fury", "Scurrying Escape", "Soul Reservoir", "Soulpierce Arrow", "Swarm Strike", "Throwing Spear", "Tip the Guard", "Tunnel Strike"],offFieldNoDeathTriggers:true,fractureMultiplier:1,abilityDamageIgnoresDefenses:true,abilityDamageSkipsGlacial:true,duplicateDamageReductionStacks:false,spiderExcludedAbilities:['Titan’s Kindness']};
+if(PATCH.fractureMultiplier!==1){
+  VOID_FRACTURE_RULES.damagePerStack=.10*PATCH.fractureMultiplier;
+  VOID_FRACTURE_RULES.healingReductionPerStack=.10*PATCH.fractureMultiplier;
+  VOID_FRACTURE_RULES.shatterDamage=.50*PATCH.fractureMultiplier;
+}
+const PATCH_baseDie=die;
+die=function(f,k,team,foes,r,ctx){
+  if(PATCH.offFieldNoDeathTriggers&&f&&Array.isArray(team)&&!f.dead&&f.hp<=0){
+    const i=team.indexOf(f);
+    if(i>0&&team.slice(0,i).some(x=>x&&!x.dead)){
+      const was=f.silenced;f.silenced=true;
+      try{return PATCH_baseDie(f,k,team,foes,r,ctx)}finally{f.silenced=was}
+    }
+  }
+  return PATCH_baseDie(f,k,team,foes,r,ctx);
+};
+
+const PATCH_baseEffectDamage=FULL_effectDamage;
+FULL_effectDamage=function(a,t,d,r,ctx,ignore=false,meta={}){
+  const abilityHit=!!(a&&t&&a.side!==t.side&&meta?.direct!==true);
+  if(!abilityHit||(!PATCH.abilityDamageIgnoresDefenses&&!PATCH.abilityDamageSkipsGlacial))return PATCH_baseEffectDamage(a,t,d,r,ctx,ignore,meta);
+  if(PATCH.abilityDamageIgnoresDefenses)ignore=true;
+  const held=[];
+  if(PATCH.abilityDamageSkipsGlacial){
+    for(const g of FULL_alive(FULL_team(t,ctx))){if(g.ability?.name==='Arctic Giant’s Protection'&&!g._arcticTriggered){g._arcticTriggered=true;held.push(g)}}
+  }
+  try{return PATCH_baseEffectDamage(a,t,d,r,ctx,ignore,meta)}
+  finally{for(const g of held)g._arcticTriggered=false}
+};
+
+const PATCH_baseEnter=enter;
+enter=function(f,t,own,foes,r,ctx){
+  // A card running a BORROWED ability (Crawling Chaos) does not trigger that ability's on-entry effect: hide the ability name while the entry code runs.
+  if(PATCH.borrowedAbilitiesSkipEntry&&f&&f._borrowed&&f.ability&&f.ability.name!=='Borrowed Mask'){
+    const real=f.ability;f.ability={...real,name:'Borrowed Mask'};
+    try{return PATCH_baseEnter(f,t,own,foes,r,ctx)}finally{f.ability=real}
+  }
+  return PATCH_baseEnter(f,t,own,foes,r,ctx);
+};
+
+const PATCH_baseSetDr=FULL_setDr;
+FULL_setDr=function(f,name,amount,source=f){
+  PATCH_baseSetDr(f,name,amount,source);
+  if(!PATCH.duplicateDamageReductionStacks||!f||!f._drEffects)return;
+  const best={};
+  for(const e of f._drEffects){const k=e.name;best[k]=1-((1-(best[k]||0))*(1-e.amount))}
+  f.dr=Math.max(f._baseDr||0,...Object.values(best));
+};
+
+function PATCH_gsHit(item,actor,fn){if(PATCH.gunshinExtraIsPlain&&item.kind==='gunshin'&&!actor.silenced){actor.silenced=true;try{return fn()}finally{actor.silenced=false}}return fn()}
+
+function PATCH_k(x){const v=Math.floor(x);return v>=1e9?(v/1e9).toFixed(2)+'B':v>=1e6?(v/1e6).toFixed(v>=1e8?0:1)+'M':v>=1e3?(v/1e3).toFixed(1)+'K':String(v)}
+function PATCH_logMissingDeaths(events,turn,pt,et){
+  // A card killed by an ability/effect (not the main attack) used to leave no death line in the battle log. Log any dead card whose death was never logged.
+  const logged={};for(const ev of events)if(ev&&ev.type==='death'){const k=ev.team+'|'+ev.card;logged[k]=(logged[k]||0)+1}
+  const dead={};for(const team of [pt,et])for(const f of team)if(f&&(f.dead||f.hp<=0)){const k=FULL_teamName(f)+'|'+f.card.name;dead[k]=(dead[k]||0)+1}
+  for(const k in dead){const miss=dead[k]-(logged[k]||0);for(let i=0;i<miss;i++){const [team,card]=k.split('|');FULL_logEvent(events,{turn,type:'death',team,card,detail:'Defeated by an ability or effect (not the main attack)'})}}
+}
+
+// 21) samhain: adds Samhain, Lord of the Last Harvest (1 in 6.2B, added in a game update) to the card list and the enemy pool, with his ability
+//     Veil Between Worlds: while he is alive, the first time each ally dies it returns with 35% health; at the start of each of his turns every enemy
+//     loses 5% of its max health (ability damage). ASSUMPTIONS (not verified in game): the revive happens in place, after the dying card's own
+//     on-death/revive effects, and the killer still gets the kill; his own death is not covered; Fabled numbers are unknown so the same values are used.
+//     Set PATCH.samhain=false to remove him (and his ability) completely.
+PATCH.samhain=true;PATCH.samhainRevivePct=.35;PATCH.samhainDrainPct=.05;PATCH.samhainFabRevivePct=.50;PATCH.samhainFabDrainPct=.08;
+// Samhain's in-game card (4,378,073 HP / 2,189,036 ATK) matches the stat formula exactly with a x2.6 weather/event multiplier, so he gets one ('HalloweenEvent' - name assumed).
+if(WEATHER&&!WEATHER.HalloweenEvent)WEATHER.HalloweenEvent=2.6;
+const SAMHAIN_NAME='Samhain, Lord of the Last Harvest',SAMHAIN_ABILITY='Veil Between Worlds';
+const SAMHAIN_DESC='While Samhain is alive, the first time each ally dies it returns with 35% health. At the start of its turns, all enemies lose 5% of their max health';
+if(PATCH.samhain&&!BY.has(SAMHAIN_NAME)){
+  const c={name:SAMHAIN_NAME,rarityValue:6.2e9,imageId:null,croppedImageId:null,ability:{name:SAMHAIN_ABILITY,desc:SAMHAIN_DESC},isSecret:false,weatherLock:'HalloweenEvent'};
+  CARDS.push(c);POOL.push(c);BY.set(c.name,c);
+  if(!FABLED[SAMHAIN_ABILITY])FABLED[SAMHAIN_ABILITY]='While Samhain is alive, the first time each ally dies it returns with 50% health. At the start of its turns, all enemies lose 8% of their max health.';
+}
+const SAMHAIN_baseTurnStart=turnStart;
+turnStart=function(f,t,own,foes,r,ctx){
+  const out=SAMHAIN_baseTurnStart(f,t,own,foes,r,ctx);
+  if(PATCH.samhain&&f&&f.ability?.name===SAMHAIN_ABILITY&&FULL_enabled(f,ctx)){
+    for(const e of [...FULL_alive(foes)])FULL_effectDamage(f,e,Math.max(1,Math.floor(e.max*(FULL_fab(f)?PATCH.samhainFabDrainPct:PATCH.samhainDrainPct))),r,ctx,true,{samhainDrain:true});
+  }
+  return out;
+};
+const SAMHAIN_baseDie=die;
+die=function(f,k,team,foes,r,ctx){
+  const died=SAMHAIN_baseDie(f,k,team,foes,r,ctx);
+  if(!PATCH.samhain||!died||!f||f._samhainUsed||!Array.isArray(team))return died;
+  const holder=team.find(x=>x&&x!==f&&!x.dead&&x.hp>0&&x.ability?.name===SAMHAIN_ABILITY&&FULL_enabled(x,ctx));
+  if(!holder)return died;
+  f._samhainUsed=true;f.dead=false;f.hp=Math.max(1,Math.floor(f.max*(FULL_fab(holder)?PATCH.samhainFabRevivePct:PATCH.samhainRevivePct)));
+  return false;
+};
+
+// 22) skinsInEnemyPool: skins (the "Name(Skin)" cards, e.g. Dragon(Loong), Caesar's skins) can appear as Infinite enemies like any other card, and banning a card
+//     also bans its skins (game update). Skins use their base card's ability. ASSUMPTION: every card in the pool, skins included, is equally likely to be picked.
+//     Set false for the old behaviour (skins never appear).
+PATCH.skinsInEnemyPool=true;
+const SKIN_baseName=n=>{const i=String(n).indexOf('(');return i>0?n.slice(0,i).trim():n};
+function SKIN_enemyPool(){const bans=state.bans||[];return CARDS.filter(c=>(!c.isSecret||String(c.name).includes('('))&&!bans.includes(c.name)&&!bans.includes(SKIN_baseName(c.name)))}
+const SKIN_baseMakeEnemy=makeEnemy;
+makeEnemy=function(floor,r){
+  if(!PATCH.skinsInEnemyPool)return SKIN_baseMakeEnemy(floor,r);
+  const s=infiniteStats(floor),pool=SKIN_enemyPool();
+  return Array.from({length:4},(_,i)=>fighter(pick(r,pool),flags(),'e',i,s));
+};
+if(typeof PROGRESS_makeEnemy==='function'){const SKIN_baseProgressEnemy=PROGRESS_makeEnemy;PROGRESS_makeEnemy=function(floor,r,pool){return PATCH.skinsInEnemyPool?makeEnemy(floor,r):SKIN_baseProgressEnemy(floor,r,pool)}}
+// 22b) Skins missing from the data, added as copies of their base card (same ability, same weather lock) with the rarity from the in-game index (2026-12-07).
+//      A skin whose base card is not in the calc yet (Jack-o'-Lantern) is skipped until the base is added.
+const SKIN_missing=[["Witch","Witch(Hag of Hallows)",3e6],["Werewolf","Werewolf(Blood Moon)",2.25e9],["Vampire","Vampire(The Count)",5e9],["Janus, God of Beginnings","Janus, God of Beginnings(Eternal)",60e9],["Flare King","Flare King(Solar Emperor)",225e9],["Caesar, Eternal Conqueror","Caesar, Eternal Conqueror(Timeless)",1.55e12],["Jack-o'-Lantern","Jack-o'-Lantern(Will-o'-Wisp)",8.88e9]];
+for(const [base,name,rv] of SKIN_missing){const b=BY.get(base);if(!b||BY.has(name))continue;const c={...b,name,rarityValue:rv,isSecret:true};CARDS.push(c);BY.set(name,c)}
+
+// 23) halloweenCards: the 8 cards that were missing from the data (added from in-game card screenshots, 2026-12-07). Normal / Fabled values:
+//     Jack-o'-Lantern (Candlelit Grin): first 3/4 turns, burn every enemy for 6%/9% max health at the start of its turn.
+//     Candy Golem (Sugar Rush): on death, heal all allies 15%/25% max health and the next ally gains 20%/35% damage.
+//     Lantern Warden (Festival Renewal): each turn heal itself 15%/20% and other living allies 10%/15% max health; first 3 turns living allies +8%/12% damage.
+//     Solara, the Dawn Herald (First Light): on entry living allies +25%/40% max health (healed by the same amount) and +20%/30% damage; each turn heal living allies 5%/8%.
+//     Banshee (Wail): every other turn 40%/60% chance to stun the enemy for 1 turn; +30%/50% damage to stunned enemies.
+//     Headless Horseman (Reaping Ride): on its first attack also strike the last enemy for 150%/200% damage; each enemy it defeats grants 12%/18% stats (max 3/4).
+//     Aeon, Keeper of Hours (Borrowed Tomorrow): on entry living enemies lose 25%/35% damage for the battle; each turn heal itself 10%/15%; first 3 turns +20%/30% damage.
+//     The Pumpkin King (Harvest of Souls): on entry Hollow Harvest allies +15%/25% stats; every 3rd turn add a Jack-o'-Lantern to the end of the team (max 2/3).
+//     ASSUMPTIONS: "each turn"/"first N turns" = the card's own turns; "gain X% damage" stacks multiplicatively on attack; the extra Headless Horseman strike is ability damage;
+//     a spawned Jack-o'-Lantern has the Pumpkin King's base stats scaled by rarity (enemies: the same floor stats) and copies its Fabled flag;
+//     "Hollow Harvest" cards = HOLLOW_HARVEST below (includes the Pumpkin King itself) - edit the list if the game says otherwise.
+// 24) fabledUsurperRepeats: Fabled Usurper (Turn Theft) steals a turn the first time it faces each different enemy; each theft gives +15% damage (max 3 boosts). Normal: one theft per battle.
+// 25) fabledChaosBonus: Fabled The Crawling Chaos (Borrowed Mask) gains 25% health and damage once, the first time it copies an ability (it already used Fabled effects).
+PATCH.halloweenCards=true;PATCH.fabledUsurperRepeats=true;PATCH.fabledChaosBonus=true;
+const HOLLOW_HARVEST=new Set(["Jack-o'-Lantern","Jack-o'-Lantern(Will-o'-Wisp)",'Candy Golem','Banshee','Headless Horseman','The Pumpkin King','Samhain, Lord of the Last Harvest','Witch(Hag of Hallows)']);
+// Weather-locked cards get the weather's stat multiplier (stats() in app-1): Aeon = Rip in Time x9.2, Lantern Warden = New Year's Festival x2.15, Solara = Glaring Sun x2.4.
+const HW_WEATHER={'Aeon, Keeper of Hours':'RipInTime','Lantern Warden':'NewYearsFestival','Solara, the Dawn Herald':'GlaringSun','Headless Horseman':'HalloweenEvent','The Pumpkin King':'HalloweenEvent'};
+const HW_CARDS=[
+ ["Jack-o'-Lantern",888e3,'Candlelit Grin','For its first 3 turns, burn every enemy for 6% of their max health at the start of the turn','For its first 4 turns, burn every enemy for 9% of their max health at the start of the turn.'],
+ ['Candy Golem',6.2e6,'Sugar Rush','On death, heal all allies for 15% of their max health and give the next ally 20% more damage','On death, heal all allies for 25% of their max health and give the next ally 35% more damage.'],
+ ['Lantern Warden',12e6,'Festival Renewal','Each turn, heal itself for 15% max health and other living allies for 10%. On its first three turns, living allies gain 8% damage.','Each turn, heal itself for 20% max health and other living allies for 15%. On its first three turns, living allies gain 12% damage.'],
+ ['Solara, the Dawn Herald',48e6,'First Light','On entry, living allies gain 25% max health, heal by the same amount, and gain 20% damage. Each turn, heal living allies for 5% max health.','On entry, living allies gain 40% max health, heal by the same amount, and gain 30% damage. Each turn, heal living allies for 8% max health.'],
+ ['Banshee',54e6,'Wail','Every other turn, 40% chance to stun the enemy for 1 turn. Deals 30% more damage to stunned enemies','Every other turn, 60% chance to stun the enemy for 1 turn. Deals 50% more damage to stunned enemies.'],
+ ['Headless Horseman',133.2e6,'Reaping Ride','On its first attack, also strike the last enemy for 150% damage. Each enemy it defeats grants 12% stats (max 3 stacks)','On its first attack, also strike the last enemy for 200% damage. Each enemy it defeats grants 18% stats (max 4 stacks).'],
+ ['Aeon, Keeper of Hours',320e6,'Borrowed Tomorrow','On entry, living enemies lose 25% damage for this battle. Each turn, heal itself for 10% max health; on its first three turns, gain 20% damage.','On entry, living enemies lose 35% damage for this battle. Each turn, heal itself for 15% max health; on its first three turns, gain 30% damage.'],
+ ['The Pumpkin King',820e6,'Harvest of Souls','On entry, Hollow Harvest allies gain 15% stats. Every 3rd turn, add a Jack-o\'-Lantern to the end of your team (max 2)','On entry, Hollow Harvest allies gain 25% stats. Every 3rd turn, add a Jack-o\'-Lantern to the end of your team (max 3).']];
+if(PATCH.halloweenCards){
+  for(const [name,rv,ab,desc,fdesc] of HW_CARDS){if(BY.has(name))continue;const c={name,rarityValue:rv,imageId:null,croppedImageId:null,ability:{name:ab,desc},isSecret:false,weatherLock:HW_WEATHER[name]||null};CARDS.push(c);POOL.push(c);BY.set(name,c);if(!FABLED[ab])FABLED[ab]=fdesc}
+  for(const [base,name,rv] of SKIN_missing){const b=BY.get(base);if(!b||BY.has(name))continue;const c={...b,name,rarityValue:rv,isSecret:true};CARDS.push(c);BY.set(name,c)}
+}
+// Usurper and The Crawling Chaos had no Fabled description, so the engine never treated them as Fabled (FULL_fab needs one). Updated texts from the game:
+if(PATCH.fabledUsurperRepeats&&!FABLED['Turn Theft'])FABLED['Turn Theft']='Steal the enemy turn when first facing a different enemy. Each theft grants 15% more damage, up to 3 boosts per battle.';
+if(PATCH.fabledChaosBonus&&!FABLED['Borrowed Mask'])FABLED['Borrowed Mask']="Copy the previous fallen ally's ability, using its fabled effects, and gain 25% health and damage once.";
+const HW_on=(f,ctx,n)=>PATCH.halloweenCards&&f&&f.ability?.name===n&&FULL_enabled(f,ctx);
+const HW_atk=(f,q)=>{if(f&&!f.dead)f.atk=Math.max(1,Math.floor(f.atk*(1+q)))};
+const HW_baseEnter=enter;
+enter=function(f,t,own,foes,r,ctx){
+  const out=HW_baseEnter(f,t,own,foes,r,ctx);
+  if(!f)return out;const fab=FULL_fab(f);
+  if(HW_on(f,ctx,'First Light'))for(const x of FULL_alive(own)){buffHp(x,fab?.40:.25);HW_atk(x,fab?.30:.20)}
+  if(HW_on(f,ctx,'Borrowed Tomorrow'))for(const x of FULL_alive(foes))HW_atk(x,-(fab?.35:.25));
+  if(HW_on(f,ctx,'Harvest of Souls'))for(const x of FULL_alive(own))if(HOLLOW_HARVEST.has(x.card?.name))buff(x,fab?.25:.15);
+  if(PATCH.fabledChaosBonus&&f._borrowed&&!f._chaosBonus&&f.card?.name==='The Crawling Chaos'&&FULL_fab(f)){f._chaosBonus=true;buff(f,.25)}
+  return out;
+};
+const HW_baseTurnStart=turnStart;
+turnStart=function(f,t,own,foes,r,ctx){
+  const out=HW_baseTurnStart(f,t,own,foes,r,ctx);
+  if(!f||!FULL_enabled(f,ctx))return out;const fab=FULL_fab(f),n=f.ability?.name,tn=f.turn||0;
+  if(n==="Candlelit Grin"&&PATCH.halloweenCards&&tn<=(fab?4:3))for(const e of [...FULL_alive(foes)])FULL_effectDamage(f,e,Math.max(1,Math.floor(e.max*(fab?.09:.06))),r,ctx,true,{burn:true});
+  else if(n==='Festival Renewal'&&PATCH.halloweenCards){heal(f,Math.floor(f.max*(fab?.20:.15)));for(const x of FULL_alive(own))if(x!==f)heal(x,Math.floor(x.max*(fab?.15:.10)));if(tn<=3)for(const x of FULL_alive(own))HW_atk(x,fab?.12:.08)}
+  else if(n==='First Light'&&PATCH.halloweenCards){for(const x of FULL_alive(own))heal(x,Math.floor(x.max*(fab?.08:.05)))}
+  else if(n==='Wail'&&PATCH.halloweenCards&&tn%2===0){const tg=out?.target||t;if(tg&&!tg.dead&&r()<(fab?.60:.40))FULL_stun(tg,1)}
+  else if(n==='Borrowed Tomorrow'&&PATCH.halloweenCards){heal(f,Math.floor(f.max*(fab?.15:.10)));if(tn<=3)HW_atk(f,fab?.30:.20)}
+  else if(n==='Harvest of Souls'&&PATCH.halloweenCards&&tn%3===0&&(f._pkSpawned||0)<(fab?3:2)){
+    const jack=BY.get("Jack-o'-Lantern");if(jack){f._pkSpawned=(f._pkSpawned||0)+1;const fl={...f.flags};const ratio=f.side==='e'?1:stats(jack,fl).hp/Math.max(1,stats(f.card,fl).hp);const bAtk=f.baseAtk||f.atk;FULL_spawn("Jack-o'-Lantern",fl,f.side,own,bAtk*2*ratio,bAtk*ratio)}
+  }
+  return out;
+};
+const HW_basePrepareHit=FULL_prepareHit;
+FULL_prepareHit=function(actor,target,foes,r,ctx,hitNo,totalHits,baseMult){
+  const out=HW_basePrepareHit(actor,target,foes,r,ctx,hitNo,totalHits,baseMult);
+  if(HW_on(actor,ctx,'Wail')){const tg=out?.target||target;if(tg&&((tg.skip||0)>0||(tg.frozen||0)>0))out.mult*=FULL_fab(actor)?1.50:1.30}
+  return out;
+};
+function HW_reap(f){const fab=FULL_fab(f);if((f._reapStacks||0)<(fab?4:3)){f._reapStacks=(f._reapStacks||0)+1;buff(f,fab?.18:.12)}}
+const HW_baseAfter=after;
+after=function(f,t,dealt,own,foes,r,ctx,killed,meta={}){
+  const out=HW_baseAfter(f,t,dealt,own,foes,r,ctx,killed,meta);
+  if(HW_on(f,ctx,'Reaping Ride')){
+    if(killed||(t&&t.hp<=0))HW_reap(f);
+    if(!f._reapFirstDone){f._reapFirstDone=true;const last=FULL_lastAlive(foes);if(last&&last!==t){FULL_effectDamage(f,last,Math.floor(f.atk*(FULL_fab(f)?2:1.5)),r,ctx,false,{reaping:true});if(last.hp<=0)HW_reap(f)}}
+  }
+  return out;
+};
+const HW_baseDie=die;
+die=function(f,k,team,foes,r,ctx){
+  const sugar=PATCH.halloweenCards&&f&&!f.dead&&f.hp<=0&&f.ability?.name==='Sugar Rush'&&FULL_deathEnabled(f,ctx),fab=f&&FULL_fab(f);
+  const died=HW_baseDie(f,k,team,foes,r,ctx);
+  if(died&&sugar&&Array.isArray(team)){for(const x of FULL_alive(team))heal(x,Math.floor(x.max*(fab?.25:.15)));const nx=FULL_next(f,team)||FULL_alive(team)[0];HW_atk(nx,fab?.35:.20)}
+  if(PATCH.fabledChaosBonus&&Array.isArray(team))for(const c of team)if(c&&!c.dead&&c._borrowed&&!c._chaosBonus&&c.card?.name==='The Crawling Chaos'&&FULL_fab(c)){c._chaosBonus=true;buff(c,.25)}
+  return died;
+};
+const HW_baseInit=FULL_init;
+FULL_init=function(f){
+  const res=HW_baseInit(f);
+  if(f&&PATCH.fabledUsurperRepeats&&!f._theftProp&&f.ability?.name==='Turn Theft'&&FULL_fab(f)){
+    f._theftProp=true;f._theftSeen=new Set();f._theftBoosts=0;
+    Object.defineProperty(f,'_turnTheftUsed',{configurable:true,
+      get(){const ctx=FULL_CONTEXT;if(!ctx)return true;const e=FULL_active(FULL_enemyTeam(f,ctx));return !e||f._theftSeen.has(e)},
+      set(v){if(!v)return;const ctx=FULL_CONTEXT;const e=ctx&&FULL_active(FULL_enemyTeam(f,ctx));if(e)f._theftSeen.add(e);if(f._theftBoosts<3){f._theftBoosts++;f.atk=Math.max(1,Math.floor(f.atk*1.15))}}});
+  }
+  return res;
+};
+
+// 26) newInfiniteRewards: normal Infinite reward scaling from the in-game tooltip (Dec 2026 update).
+//     Cards per floor (midpoint of each tooltip range): 5,7,9,11.5,16,22,30.5,40.5,50.5,62,72,80,90 over the old floor bands, then 100 from floor 651.
+//     Floor bonuses at full value: +16 Luck per 5 floors, +0.8 Shiny per 10, +2 Awakened per 15, +1 Corrupted per 12, +2 Void per 20.
+//     They ramp linearly from 45% at floor 25 to 100% at floor 250 (floors below 25 count at 45%).
+PATCH.newInfiniteRewards=true;
+if(PATCH.newInfiniteRewards&&typeof REWARDS_bonuses==='function'){
+  const NR_BANDS=[[1,9,5],[10,19,7],[20,34,9],[35,49,11.5],[50,74,16],[75,99,22],[100,149,30.5],[150,189,40.5],[190,225,50.5],[226,325,62],[326,450,72],[451,525,80],[526,650,90],[651,Infinity,100]];
+  const NR_STEPS={luck:[5,16],shiny:[10,.8],awakened:[15,2],corrupted:[12,1],void:[20,2]};
+  const NR_ramp=f=>f<=25?.45:f>=250?1:.45+.55*(f-25)/225;
+  REWARDS_cardsOnFloor=function(f){f=Math.max(1,Math.floor(Number(f)||1));for(const[a,b,n]of NR_BANDS)if(f>=a&&f<=b)return n;return 100};
+  REWARDS_totalCards=function(floor){floor=Math.max(0,Math.floor(Number(floor)||0));let t=0;for(const[a,b,n]of NR_BANDS){if(floor<a)break;t+=(Math.min(floor,b)-a+1)*n}return t};
+  REWARDS_bonuses=function(floor){
+    floor=Math.max(0,Math.floor(Number(floor)||0));const out={};
+    for(const[k,[step,gain]]of Object.entries(NR_STEPS)){
+      let v=0;const capF=Math.min(floor,250);
+      for(let f=step;f<=capF;f+=step)v+=gain*NR_ramp(f);
+      if(floor>250)v+=gain*(Math.floor(floor/step)-Math.floor(250/step));
+      out[k]=Math.round(v*10)/10;
+    }
+    return out;
+  };
+  const NR_baseHtml=REWARDS_resultHtml;
+  REWARDS_resultHtml=function(r){
+    let h=NR_baseHtml(r);if(!h)return h;
+    const b=REWARDS_bonuses(Math.max(0,Math.floor(Number(r.med)||0)));
+    return h.replace(/<\/div><\/section>$/,`<div><span>Void Luck</span><b>+${REWARDS_fmt(b.void)}</b><small>Infinite bonus</small></div></div></section>`);
+  };
+  const NR_style=document.createElement('style');
+  NR_style.textContent='.reward-simple-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}@media(max-width:760px){.reward-simple-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}';
+  document.head.appendChild(NR_style);
+}
+
+// 27) fabledInfinite: Fabled Infinite enemy stats, switched on by opening the calc with ?mode=fabled (toggle button bottom-left).
+//     Fitted to 8 in-game Fabled floors (1, 217, 777, 952, 1898, 2174, 3017, 6213) - exact to the digit on all 8:
+//     HP = floor(200 * ((floor+25)/25)^2.63 * 1.75 * (1+floor/100)^0.65), ATK = floor(HP/2)  (normal Infinite = the same without the last two factors).
+//     The mode reaches the sim workers through their URL (the page's Worker constructor appends &mode=fabled).
+//     Rewards box in Fabled mode: 1.5x cards and 1.5x floor bonuses (from the in-game tooltip).
+const FABINF=/[?&]mode=fabled\b/.test((typeof self!=='undefined'&&self.location&&self.location.search)||'');
+PATCH.fabledInfinite=FABINF;
+if(FABINF){
+  infiniteStats=function(floor){
+    const f=Math.max(1,Math.min(PATCH_MAX_FLOOR,Math.floor(Number(floor)||1)));
+    const hp=Math.max(1,Math.floor(200*Math.pow((f+25)/25,2.63)*1.75*Math.pow(1+f/100,.65)));
+    return{hp,atk:Math.max(1,Math.floor(hp/2))};
+  };
+  if(typeof REWARDS_bonuses==='function'){
+    const FI_cof=REWARDS_cardsOnFloor,FI_tot=REWARDS_totalCards,FI_bon=REWARDS_bonuses;
+    REWARDS_cardsOnFloor=f=>FI_cof(f)*1.5;
+    REWARDS_totalCards=f=>FI_tot(f)*1.5;
+    REWARDS_bonuses=f=>{const b=FI_bon(f),o={};for(const k in b)o[k]=Math.round(b[k]*1.5*10)/10;return o};
+  }
+}
+if(typeof window!=='undefined'&&typeof document!=='undefined'&&document.body&&!window.__fabInfUi){
+  window.__fabInfUi=true;
+  if(FABINF&&window.Worker){const W=window.Worker;const FW=function(u,o){u=String(u);u+=(u.includes('?')?'&':'?')+'mode=fabled';return new W(u,o)};FW.prototype=W.prototype;window.Worker=FW}
+  const btn=document.createElement('button');
+  btn.textContent=FABINF?'FABLED INFINITE (click for Normal)':'Normal Infinite (click for Fabled)';
+  btn.style.cssText='position:fixed;left:12px;bottom:12px;z-index:9999;padding:8px 12px;border-radius:9px;font:700 12px system-ui;cursor:pointer;border:1px solid '+(FABINF?'#d4a017':'#3a4756')+';background:'+(FABINF?'#3b2c06':'#111821')+';color:'+(FABINF?'#ffd35a':'#c3d0dc');
+  btn.onclick=()=>{const u=new URL(location.href);if(FABINF)u.searchParams.delete('mode');else u.searchParams.set('mode','fabled');location.href=u.toString()};
+  document.body.appendChild(btn);
+  if(FABINF)document.title='Fabled '+document.title;
+}
+// 27b) In Fabled Infinite every enemy card is Fabled: it gets the fabled flag (so FULL_fab and spawned copies see it) and its Fabled ability text/values.
+//      Enemy stats still come from the Fabled floor formula above (the flag does not change them).
+if(FABINF){
+  const FI_baseMakeEnemy=makeEnemy;
+  makeEnemy=function(floor,r){
+    const et=FI_baseMakeEnemy(floor,r);
+    for(const e of et){if(!e||!e.card)continue;e.flags={...e.flags,fabled:true};e.ability=ability(e.card,e.flags)}
+    return et;
+  };
+}

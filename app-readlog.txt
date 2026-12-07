@@ -1,0 +1,114 @@
+// Readable battle log (UI only). Adds a plain-English, large-text turn-by-turn log to the battle debug window,
+// plus a "Copy readable log" button. The original detailed view is kept behind a toggle and "Copy raw JSON".
+
+const RL_c=n=>{n=Number(n);if(!Number.isFinite(n))return'?';const a=Math.abs(n);if(a>=1e12)return(n/1e12).toFixed(2)+'T';if(a>=1e9)return(n/1e9).toFixed(2)+'B';if(a>=1e6)return(n/1e6).toFixed(a>=1e8?0:1)+'M';if(a>=1e3)return(n/1e3).toFixed(1)+'K';return String(Math.round(n))};
+const RL_short=(s,n)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1)+'…':s};
+const RL_esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const RL_norm=x=>x&&{name:x.name,team:x.team,hp:+x.hp||0,maxHp:Number(x.maxHp)||1,sh:+x.shieldHp||0,dead:!!x.dead,atk:+x.damage||0};
+
+function RL_build(d,run){
+  const ev=d?.events||[],groups=[];
+  for(const e of ev){let g=groups[groups.length-1];if(!g||g.turn!==e.turn){g={turn:e.turn,events:[]};groups.push(g)}g.events.push(e)}
+  const initial=[...(d?.initialAllies||[]),...(d?.initialEnemies||[])].map(RL_norm);
+  const fin=[...(d?.finalAllies||[]),...(d?.finalEnemies||[])].map(RL_norm);
+  const out=[],text=[];
+  const you=(d?.initialAllies||[]).map(x=>`${x.name} ${RL_c(x.hp)} HP / ${RL_c(x.damage)} ATK (${x.ability})`);
+  const foe=(d?.initialEnemies||[]).map(x=>`${x.name} ${RL_c(x.hp)} HP / ${RL_c(x.damage)} ATK (${x.ability})`);
+  text.push(`BATTLE LOG - floor ${d?.floor??'?'} - ${run&&run.death!==undefined?'run ended at floor '+run.death:''}`.trim(),'','YOUR TEAM:',...you.map(x=>'  '+x),'ENEMY TEAM:',...foe.map(x=>'  '+x),'');
+  out.push(`<div class="rl-teams"><div class="rl-t you"><b>YOUR TEAM</b>${you.map(x=>`<div>${RL_esc(x)}</div>`).join('')}</div><div class="rl-t foe"><b>ENEMY TEAM</b>${foe.map(x=>`<div>${RL_esc(x)}</div>`).join('')}</div></div>`);
+  let prevAfter=initial;
+  groups.forEach((g,gi)=>{
+    const turnEv=g.events.find(e=>e.type==='turn'),stallEv=g.events.find(e=>e.type==='stall');
+    const last=g.events[g.events.length-1];
+    const nxt=groups[gi+1]?.events[0]?.hpStates,before=prevAfter,after=(gi===groups.length-1&&fin.length)?fin:(nxt?nxt.map(RL_norm):(last.hpStates?last.hpStates.map(RL_norm):before));
+    let head,sideCls='sys';
+    if(g.turn===0)head='BATTLE START';
+    else if(turnEv){const m=String(turnEv.detail||'').match(/^vs (.*?) \|/);const tgt=m?m[1]:'?';const mine=turnEv.team==='Allies';sideCls=mine?'you':'foe';head=`TURN ${g.turn} - ${mine?'YOU':'ENEMY'}: ${turnEv.card} attacks ${tgt}`}
+    else if(stallEv){sideCls=stallEv.team==='Allies'?'you':'foe';head=`TURN ${g.turn} - ${stallEv.team==='Allies'?'YOU':'ENEMY'}: ${stallEv.card} - ${RL_short(stallEv.detail,60)}`}
+    else{head=`TURN ${g.turn}`}
+    const rows=[],tl=[];
+    const cause={};for(const e of g.events)if(e.type==='death')cause[e.card]=RL_short(String(e.detail||'').replace(/ · .*$/,''),70);
+    // HP changes during this turn
+    for(let i=0;i<after.length;i++){
+      const b=before[i],a=after[i];if(!b||!a)continue;
+      const dhp=Math.abs(a.hp-b.hp)>0.5,dsh=Math.abs(a.sh-b.sh)>0.5,ddead=a.dead!==b.dead;
+      if(!dhp&&!dsh&&!ddead)continue;
+      const mine=a.team==='Allies';
+      let s=`${a.name}: ${RL_c(b.hp)} -> ${RL_c(a.hp)} HP`;
+      if(dsh)s+=` (shield ${RL_c(b.sh)} -> ${RL_c(a.sh)})`;
+      if(a.dead&&!b.dead)s+='  DIED'+(cause[a.name]?' ('+cause[a.name]+')':'');else if(!a.dead&&b.dead)s+='  REVIVED';
+      const cls=(a.dead&&!b.dead)?'died':(a.hp<b.hp?'loss':'gain');
+      rows.push(`<div class="rl-row ${cls} ${mine?'you':'foe'}"><i>${(a.dead&&!b.dead)?'☠':(a.hp<b.hp?'▼':'▲')}</i><span>${RL_esc(s)}</span></div>`);
+      tl.push(`   ${(a.dead&&!b.dead)?'[X]':(a.hp<b.hp?'[-]':'[+]')} ${s}`);
+    }
+    // ability / death notes
+    for(const e of g.events){
+      if(e.type==='ability'){const s=`${e.card}: ${RL_short(e.detail,260)}`;rows.push(`<div class="rl-row note"><i>✦</i><span>${RL_esc(s)}</span></div>`);tl.push(`   [*] ${s}`)}
+      else if(e.type==='revive'||e.type==='spawn'){const s=`${e.card}: ${RL_short(e.detail,160)}`;rows.push(`<div class="rl-row note"><i>↺</i><span>${RL_esc(s)}</span></div>`);tl.push(`   [r] ${s}`)}
+    }
+    // board
+    const chip=a=>{const pct=a.dead?0:Math.max(0,Math.min(100,a.hp/Math.max(1,a.maxHp)*100));return`<span class="rl-chip ${a.team==='Allies'?'you':'foe'}${a.dead?' dead':''}"><b>${RL_esc(RL_short(a.name,18))}</b><em>${a.dead?'☠ dead':Math.round(pct)+'%'}</em><u style="width:${pct}%"></u></span>`};
+    const yours=after.filter(x=>x.team==='Allies'),theirs=after.filter(x=>x.team!=='Allies');
+    const board=`<div class="rl-board"><div class="you">${yours.map(chip).join('')}</div><div class="foe">${theirs.map(chip).join('')}</div></div>`;
+    const bt=`   board - YOU: ${yours.map(a=>a.name+' '+(a.dead?'DEAD':Math.round(a.hp/Math.max(1,a.maxHp)*100)+'%')).join(', ')} | ENEMY: ${theirs.map(a=>a.name+' '+(a.dead?'DEAD':Math.round(a.hp/Math.max(1,a.maxHp)*100)+'%')).join(', ')}`;
+    out.push(`<section class="rl-turn ${sideCls}"><div class="rl-head">${RL_esc(head)}</div>${rows.join('')||'<div class="rl-row note"><i>·</i><span>no HP change</span></div>'}${board}</section>`);
+    text.push(head,...(tl.length?tl:['   (no HP change)']),bt,'');
+    prevAfter=after;
+  });
+  const result=(fin.length?(fin.filter(x=>x.team==='Allies'&&!x.dead).length?'Your team survived this battle.':'Your whole team died.'):'');
+  text.push(result);out.push(`<div class="rl-result">${RL_esc(result)}</div>`);
+  return{html:out.join(''),text:text.join('\n')};
+}
+
+function RL_install(dlg,d,run,ti,ri){
+  const timeline=dlg.querySelector('[data-dbg-timeline]'),scroll=dlg.querySelector('.dbg-scroll'),actions=dlg.querySelector('.dbg-actions');
+  if(!timeline||!scroll||!actions)return;
+  const built=RL_build(d,run);
+  const wrap=document.createElement('div');wrap.className='rl-wrap';wrap.innerHTML=built.html;
+  scroll.insertBefore(wrap,timeline);timeline.style.display='none';const mu=dlg.querySelector('.dbg-matchup');if(mu)mu.style.display='none';
+  const rawBtn=actions.querySelector('[data-dbg-copy]');if(rawBtn)rawBtn.textContent='Copy raw JSON';
+  const copy=document.createElement('button');copy.textContent='Copy readable log';
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(built.text);copy.textContent='Copied!';setTimeout(()=>{copy.textContent='Copy readable log'},900)}catch(_){prompt('Copy battle log:',built.text)}};
+  const tog=document.createElement('button');tog.textContent='Show detailed view';let detailed=false;
+  tog.onclick=()=>{detailed=!detailed;if(mu)mu.style.display=detailed?'':'none';timeline.style.display=detailed?'':'none';wrap.style.display=detailed?'none':'';tog.textContent=detailed?'Show readable log':'Show detailed view'};
+  actions.prepend(tog);actions.prepend(copy);
+}
+
+const RL_baseShow=showRunDebug;
+showRunDebug=function(teamIndex,runIndex){
+  const r=RL_baseShow(teamIndex,runIndex);
+  try{
+    const dialogs=[...document.querySelectorAll('dialog.battle-debug')],dlg=dialogs[dialogs.length-1];
+    const run=state.teams[teamIndex]?.result?.runs?.[runIndex];
+    if(dlg&&run?.debug)RL_install(dlg,run.debug,run,teamIndex,runIndex);
+  }catch(err){console.warn('Readable log failed',err)}
+  return r;
+};
+
+if(typeof document!=='undefined'){
+  const RL_style=document.createElement('style');
+  RL_style.textContent=`
+.rl-wrap{font-size:14px;line-height:1.45;color:#dbe4ec;padding:4px 2px 24px}
+.rl-teams{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.rl-t{background:#0f161e;border:1px solid #243242;border-radius:10px;padding:10px 12px;font-size:13px}
+.rl-t b{display:block;margin-bottom:6px;font-size:12px;letter-spacing:.08em}
+.rl-t.you b{color:#74c9b4}.rl-t.foe b{color:#e08795}
+.rl-t div{color:#c4d0db;margin:2px 0}
+.rl-turn{border:1px solid #243242;border-left-width:5px;border-radius:10px;background:#0c131a;margin:0 0 12px;padding:10px 12px}
+.rl-turn.you{border-left-color:#4fb59b}.rl-turn.foe{border-left-color:#d4687a}.rl-turn.sys{border-left-color:#6e7d8f}
+.rl-head{font-size:15px;font-weight:700;color:#f0f5f9;margin-bottom:8px}
+.rl-row{display:flex;gap:10px;align-items:flex-start;padding:4px 0;font-size:14px}
+.rl-row i{font-style:normal;width:18px;text-align:center;flex:0 0 18px}
+.rl-row.loss i{color:#e6798a}.rl-row.gain i{color:#6ed1a3}.rl-row.died{color:#ff9aa7;font-weight:700}.rl-row.died i{color:#ff6b7f}
+.rl-row.note{color:#b8c6d3;font-size:13px}.rl-row.note i{color:#e3c46f}
+.rl-board{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:9px;border-top:1px dashed #243242}
+.rl-board>div{display:flex;flex-wrap:wrap;gap:6px}
+.rl-chip{position:relative;overflow:hidden;display:inline-flex;gap:8px;align-items:center;border-radius:7px;padding:3px 8px;font-size:12px;background:#15202b;border:1px solid #2a3a4a}
+.rl-chip b{font-weight:600;color:#e5edf4;position:relative;z-index:1}.rl-chip em{font-style:normal;color:#9fb0c0;position:relative;z-index:1}
+.rl-chip u{position:absolute;left:0;bottom:0;height:3px;background:#4fb59b}.rl-chip.foe u{background:#d4687a}
+.rl-chip.dead{opacity:.45;text-decoration:line-through}
+.rl-result{margin-top:10px;padding:10px 12px;border-radius:10px;background:#16212c;font-size:15px;font-weight:700;color:#f0f5f9}
+@media(max-width:760px){.rl-teams,.rl-board{grid-template-columns:1fr}}
+`;
+  document.head.appendChild(RL_style);
+}
