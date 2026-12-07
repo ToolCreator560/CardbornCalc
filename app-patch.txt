@@ -362,3 +362,20 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!==
     setTimeout(()=>{for(const t of teams){const v=t.result;delete t.result;t.result=v}},0);
   },true);
 }
+
+// 30) "Most common losing-floor enemies" counts a card and its skins together under the base card's name
+//     (e.g. Caesar x2 + a Caesar skin x3 = Caesar x5). Hover a chip to see the split.
+if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!=='undefined'&&typeof result==='function'&&!window.__skinGroup){
+  window.__skinGroup=true;
+  const SG_base=n=>{const m=/^(.+?)\s*\([^()]*\)$/.exec(n);return m&&BY.has(m[1])?m[1]:n};
+  const SG_orig=result;
+  result=function(t,i){
+    const html=SG_orig.apply(this,arguments),r=t&&t.result;
+    if(!r||!r.runs||!html.includes('class="ending-enemies"'))return html;
+    const groups={};
+    for(const run of r.runs)for(const n of run.last||[]){const b=SG_base(n),g=groups[b]||(groups[b]={n:0,parts:{}});g.n++;g.parts[n]=(g.parts[n]||0)+1}
+    const common=Object.entries(groups).sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0])).slice(0,6);
+    const chips=common.map(([b,g])=>{const p=Object.keys(g.parts);const tip=p.length>1||p[0]!==b?' title="'+esc(Object.entries(g.parts).map(([k,v])=>k+' ×'+v).join(', '))+'"':'';return`<i${tip}>${esc(b)}${p.length>1||p[0]!==b?' <small>+skins</small>':''} <b>×${g.n}</b></i>`}).join('');
+    return html.replace(/<div class="ending-enemies">[\s\S]*?<\/div><\/div>/,`<div class="ending-enemies"><span>Most common losing-floor enemies</span><div class="enemy-chips">${chips}</div></div>`);
+  };
+}
