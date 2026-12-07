@@ -356,7 +356,9 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!==
   if(typeof BAN_PRESET_invalidate==='function')BAN_PRESET_invalidate=function(){};
   document.addEventListener('click',e=>{
     if(!e.target.closest?.('#app [data-ba], #app [data-br]'))return;
-    const kept=state.teams.map(t=>t.result);
-    setTimeout(()=>{let changed=false;state.teams.forEach((t,i)=>{if(!t.result&&kept[i]){t.result=kept[i];changed=true}});if(changed){save();render()}},0);
+    // Block the ban handler's 'clear results' for this one click (no clear-then-restore redraw, so no flicker).
+    const teams=state.teams.slice();
+    for(const t of teams){let v=t.result;Object.defineProperty(t,'result',{configurable:true,enumerable:true,get(){return v},set(n){if(n!==null)v=n}})}
+    setTimeout(()=>{for(const t of teams){const v=t.result;delete t.result;t.result=v}},0);
   },true);
 }
