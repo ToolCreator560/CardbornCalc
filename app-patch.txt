@@ -4,17 +4,17 @@
 //     effect damage, e.g. Void Angel, Mimic, Burrow Bomber, Nihilus) does NOT trigger its own on-death ability
 //     (revives, explosions, summons). Reported by a player; the original engine triggers them.
 //  2) fractureMultiplier: scales the ESTIMATED Void Fracture values (damage, healing reduction, Shatter damage).
-//     1 = the author's estimates. 4 reproduced a real death at floor 21,185 (Vaeloryn + Janus + Glacial Goliath).
+//     1 = the author's estimates. Higher values make Void Fracture hit harder.
 // Edit the numbers below, save, and reload the page.
 //  3) abilityDamageIgnoresDefenses: damage dealt by an ABILITY (Griffin, Mimic, Quartz Beetle, Void Angel splash, Burrow Bomber...)
 //     ignores dodges, shields, damage reduction, per-hit caps (Iron Legionnaire) and Marionette's redirect. Reported by a player.
 //  4) abilityDamageSkipsGlacial: ability damage does not trigger Glacial Goliath's protection (heal + freeze).
 //  5) duplicateDamageReductionStacks: the SAME damage-reduction ability from several cards stacks (two Spider Queens = 1-(1-x)(1-x))
-//     instead of only the best one counting. Unverified guess based on one reported spider run; switch it off if wrong.
+//     instead of only the best one counting. Unverified guess; switch it off if wrong.
 //  6) spiderExcludedAbilities: Fabled Armored Spider's random Fabled ability can no longer be one of these. Titan's Kindness (no damage
 //     until a card dies) made the spider passive and lost ~97% of those fights in the original engine (~1 in 140 transformations).
-//  7) spiderAllowedAbilities: if set, Armored Spider's random Fabled ability is drawn ONLY from this list (40 abilities seen in a recorded
-//     real run, floors 1-281; none of the other ~100 appeared). Set to null for the full table.
+//  7) spiderAllowedAbilities: if set, Armored Spider's random Fabled ability is drawn ONLY from this list (abilities observed in
+//     real runs). Set to null for the full table.
 //  8) gunshinExtraIsPlain: Gunshin's granted second attack is ONE plain hit per attack turn (extra Gunshins don't stack it). It triggers no
 //     ability effects: no on-attack buffs (Blighted Blacksmith), no kill triggers (Caesar's extra attack/shield), no Void Beam etc.
 //     Original engine made it a full extra attack that triggered everything (Caesar could reach 4 attacks, Blacksmith buffed twice).
@@ -24,7 +24,7 @@
 //     spends it too. His Fabled shield and +5% ally buff still happen on every kill. Set false for the card-text behaviour (extra attack every kill).
 // 11) celestialNormalNoSelfBuff: non-fabled Celestial Entity's dodge buff does NOT buff itself (Fabled still buffs itself).
 // 12) celestialRevivedDoubleBuff: a card that has been REVIVED gets Celestial Entity's dodge buff (and heal) twice per dodge for the rest of the battle
-//     (the dead entry and the revived entry both count). Measured in game: Celestial Fury 2,775 ATK -> 3,669 ATK after one Fabled dodge = 1.15 x 1.15.
+//     (the dead entry and the revived entry both count). Observed in game: one Fabled dodge gave the revived card 1.15 x 1.15.
 //     ASSUMPTION: it stays doubled on later dodges - not confirmed.
 // 13) marionetteSharedPerBattle: Marionette's Puppet Strings works for ONE Marionette per team per battle (whichever redirects first, normal or Fabled).
 //     That one keeps its own count (1 use normal, 2 uses Fabled); every other Marionette on the team never procs. Matches in-game testing.
@@ -36,7 +36,7 @@
 // 16) nihilusRecharges: after the third-turn AoE (fired at the start of Nihilus's 3rd turn, before his attack) the singularity charges again and fires
 //     every 3 of his turns (turns 3, 6, 9 ...). Damage reduction ends at each burst and returns when the next charge starts. Per in-game report.
 // 17) soulpierceIsSeparate: false = Hollow Archer's Soulpierce Arrow is a normal 3x attack (blocked by shields/reductions/reflects like any attack). Quartz Beetle's
-//     Crystal Slam stays a separate hit (procHitsAreSeparate). Per in-game observation of a SFAC Hollow Archer.
+//     Crystal Slam stays a separate hit (procHitsAreSeparate). Per in-game observation.
 // 18) riftPierceRespectsDefenses: Rift Dragon's pierce is NOT ability damage that bypasses everything - it respects per-hit caps (Iron Legionnaire's Seasoned Veteran), damage
 //     reduction and dodges, even on off-field targets. Fabled pierce is 50% and heals 20% on a kill (was 35%/no heal). Per in-game observation.
 // 19) riftChainStopsOnStun: the Rift Dragon's bonus attacks stop if it gets stunned/frozen mid-chain (e.g. an enemy entering the field with a stun).
@@ -393,7 +393,7 @@ PATCH.attackAnimations={'Radiant Burst':{seconds:1.3,fabledOnly:true}}; // Fable
 //    counted every hit as a full attack. Value = how much of a full attack each hit after the first really takes.
 PATCH.stunSkipActions=1.33;
 //  - dodgeActions: an attack that does no damage (dodged, blocked, or fully absorbed by a shield such as Solar Paladin's) shows
-//    "Dodged!" for ~0.18s extra at 2.5x. Hits after the first of a multi-hit attack (Lotus) don't pause for it.
+//    "Dodged!" for ~0.18s extra at 2.5x. Counted at most once per attacker turn (multi-hit attackers keep hitting; the wait plays once).
 PATCH.dodgeActions=0.6;
 
 // 33) multiHitStopsOnStun: if the attacker gets stunned or frozen partway through a multi-hit turn (Caesar's extra attacks,
@@ -421,11 +421,13 @@ PATCH.multiHitExtraActions={'Triple Petal Slash':{normal:0.22,fabled:0.30}};
   const EA_baseDamage=damage;
   damage=function(a,tg,d,r,ctx,ignore,meta){
     const out=EA_baseDamage.apply(this,arguments);
-    if(PATCH.dodgeActions&&meta&&meta.direct===true&&out===0&&d>0&&tg&&tg.hp>0&&!(a&&a._ehits>=1&&PATCH.multiHitExtraActions&&PATCH.multiHitExtraActions[a.ability?.name]))EA_actionAdj+=PATCH.dodgeActions;
+    // At most one dodge wait per attacker turn: a multi-hit attacker powers through, the wait plays once its hits end.
+    if(PATCH.dodgeActions&&meta&&meta.direct===true&&out===0&&d>0&&tg&&tg.hp>0&&a&&a._dodgeTok!==a._turnTok){a._dodgeTok=a._turnTok;EA_actionAdj+=PATCH.dodgeActions}
     return out;
   };
   const EA_baseTurnStart=turnStart;
-  turnStart=function(f){if(f)f._ehits=0;return EA_baseTurnStart.apply(this,arguments)};
+  let EA_tok=0;
+  turnStart=function(f){if(f){f._ehits=0;f._turnTok=++EA_tok}return EA_baseTurnStart.apply(this,arguments)};
   const EA_baseLogEvent=FULL_logEvent;
   FULL_logEvent=function(events,event){
     if(event&&event.type==='stall'&&PATCH.stunSkipActions&&/Stunned|Frozen/.test(event.detail||''))EA_actionAdj+=PATCH.stunSkipActions;
