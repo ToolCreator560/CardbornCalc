@@ -379,3 +379,53 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!==
     return html.replace(/<div class="ending-enemies">[\s\S]*?<\/div><\/div>/,`<div class="ending-enemies"><span>Most common losing-floor enemies</span><div class="enemy-chips">${chips}</div></div>`);
   };
 }
+
+// 31) entryAnimations: some on-entry abilities play an animation the game waits for, even if it kills everything
+//     (the next floor does not start until it ends). Seconds per entry, real time (not scaled by battle speed).
+//     Vorrath, The Calamity's Apex Dragon measured at ~1.2-1.3s in game; Cosmic Dragon's Starfall Barrage plays the same animation. Added to the run time estimate only.
+PATCH.entryAnimations={'Apex Dragon':1.25,'Starfall Barrage':1.25}; // Vorrath, The Calamity; Cosmic Dragon (same animation)
+{
+  let EA_seconds=0;
+  const EA_baseEnter=enter;
+  enter=function(f,t,own,foes,r,ctx){
+    const s=PATCH.entryAnimations&&f&&f.ability&&PATCH.entryAnimations[f.ability.name];
+    if(s)EA_seconds+=s;
+    return EA_baseEnter.apply(this,arguments);
+  };
+  const EA_baseBattle=battle;
+  battle=function(){
+    const before=EA_seconds;
+    const b=EA_baseBattle.apply(this,arguments);
+    const extra=EA_seconds-before;
+    // The run timer is (actions x 0.75s + changes x 0.2s) / battle speed, so convert the real seconds into action units.
+    if(extra>0&&b&&typeof b.actions==='number'){
+      const speed=Math.max(0.01,Number(state.speed)||1),perAction=typeof TIMING_ACTION_SECONDS==='number'?TIMING_ACTION_SECONDS:0.75;
+      b.actions+=extra*speed/perAction;
+    }
+    return b;
+  };
+}
+
+// 32) abilityDamageSkipsSamhain: like Glacial Goliath, Samhain's Veil Between Worlds revive does not save a card that was
+//     killed by ABILITY damage (e.g. Vorrath's entry AoE wipes Samhain's team outright). Per in-game observation.
+//     The card's OWN revive (Werewolf, Fallen Knight...) still works against ability damage.
+PATCH.abilityDamageSkipsSamhain=true;
+{
+  const SA_baseEffectDamage=FULL_effectDamage;
+  FULL_effectDamage=function(a,t,d,r,ctx,ignore=false,meta={}){
+    const abilityHit=!!(PATCH.abilityDamageSkipsSamhain&&a&&t&&a.side!==t.side&&meta?.direct!==true);
+    if(!abilityHit)return SA_baseEffectDamage.apply(this,arguments);
+    t._abilityKill=true;
+    try{return SA_baseEffectDamage.apply(this,arguments)}
+    finally{if(t.hp>0&&!t.dead)t._abilityKill=false}
+  };
+  const SA_baseDie=die;
+  die=function(f,k,team,foes,r,ctx){
+    if(!f||!f._abilityKill)return SA_baseDie.apply(this,arguments);
+    f._abilityKill=false;
+    // Hide this card from Samhain's revive for this death only (its own on-death abilities still run).
+    const was=f._samhainUsed;f._samhainUsed=true;
+    try{return SA_baseDie.apply(this,arguments)}
+    finally{f._samhainUsed=was}
+  };
+}
