@@ -321,3 +321,30 @@ if(FABINF){
     return et;
   };
 }
+
+// 28) Typing in the card search / ban search no longer rebuilds the text box on every letter
+//     (on phones that closed and reopened the keyboard each keystroke). While typing, the page
+//     update keeps the focused box and replaces everything around it instead.
+if(typeof window!=='undefined'&&typeof document!=='undefined'&&!window.__searchKeep){
+  window.__searchKeep=true;
+  const SK_app=document.getElementById('app'),SK_desc=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
+  const SK_ids={search:1,bsearch:1};let SK_typing=false;
+  document.addEventListener('input',e=>{if(e.target&&SK_ids[e.target.id]){SK_typing=true;setTimeout(()=>{SK_typing=false},0)}},true);
+  const SK_keep=(root,html)=>{
+    const live=document.activeElement;if(!live||!SK_ids[live.id]||!root.contains(live))return false;
+    const tpl=document.createElement('template');tpl.innerHTML=html;
+    const chain=[];for(let n=live;n&&n!==root;n=n.parentNode)chain.unshift(n);
+    const plan=[];let oP=root,nP=tpl.content;
+    const sig=e=>e.tagName+'|'+e.id+'|'+e.className;
+    for(const oC of chain){const s=sig(oC),k=[...oP.children].filter(e=>sig(e)===s).indexOf(oC),nC=[...nP.children].filter(e=>sig(e)===s)[k];if(!nC)return false;plan.push([oP,nP,oC,nC]);oP=oC;nP=nC}
+    for(const [p,np,c,nc] of plan){
+      if(c!==live){for(const a of [...c.attributes])if(!nc.hasAttribute(a.name))c.removeAttribute(a.name);for(const a of [...nc.attributes])if(c.getAttribute(a.name)!==a.value)c.setAttribute(a.name,a.value)}
+      const kids=[...np.childNodes],i=kids.indexOf(nc);
+      for(const k of [...p.childNodes])if(k!==c)k.remove();
+      for(const k of kids.slice(0,i))p.insertBefore(k,c);
+      for(const k of kids.slice(i+1))p.appendChild(k);
+    }
+    return true;
+  };
+  if(SK_app&&SK_desc)Object.defineProperty(SK_app,'innerHTML',{configurable:true,get(){return SK_desc.get.call(this)},set(v){if(SK_typing&&SK_keep(this,v))return;SK_desc.set.call(this,v)}});
+}
