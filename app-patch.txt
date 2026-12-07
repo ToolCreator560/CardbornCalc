@@ -325,7 +325,7 @@ if(FABINF){
 // 28) Typing in the card search / ban search no longer rebuilds the text box on every letter
 //     (on phones that closed and reopened the keyboard each keystroke). While typing, the page
 //     update keeps the focused box and replaces everything around it instead.
-if(typeof window!=='undefined'&&typeof document!=='undefined'&&!window.__searchKeep){
+if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!=='undefined'&&typeof document.getElementById==='function'&&!window.__searchKeep){
   window.__searchKeep=true;
   const SK_app=document.getElementById('app'),SK_desc=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
   const SK_ids={search:1,bsearch:1};let SK_typing=false;
