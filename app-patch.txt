@@ -384,6 +384,23 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!==
 //     (the next floor does not start until it ends). Seconds per entry, real time (not scaled by battle speed).
 //     Vorrath, The Calamity's Apex Dragon measured at ~1.2-1.3s in game; Cosmic Dragon's Starfall Barrage plays the same animation. Added to the run time estimate only.
 PATCH.entryAnimations={'Apex Dragon':1.25,'Starfall Barrage':1.25}; // Vorrath, The Calamity; Cosmic Dragon (same animation)
+// Animations the game waits for after EVERY attack by the card. fabledOnly: only when the card is Fabled.
+PATCH.attackAnimations={'Radiant Burst':{seconds:1.3,fabledOnly:true}}; // Fabled Sun Sprite (normal Sun Sprite has none)
+// Measured from 60fps in-game video at 2.5x battle speed (where one attack = 0.30s in this calc), stored in 'attack units':
+//  - stunSkipActions: a stunned/frozen card's skipped turn still shows the stun animation (~0.4s at 2.5x) before the next attack.
+//    The engine counted a skipped turn as zero time.
+//  - multiHitExtraActions: Lotus Swordmaiden's extra hits are sped up (~0.065s apart normal, ~0.09s Fabled at 2.5x) but the engine
+//    counted every hit as a full attack. Value = how much of a full attack each hit after the first really takes.
+PATCH.stunSkipActions=1.33;
+//  - dodgeActions: an attack that does no damage (dodged, blocked, or fully absorbed by a shield such as Solar Paladin's) shows
+//    "Dodged!" for ~0.18s extra at 2.5x. Hits after the first of a multi-hit attack (Lotus) don't pause for it.
+PATCH.dodgeActions=0.6;
+
+// 33) multiHitStopsOnStun: if the attacker gets stunned or frozen partway through a multi-hit turn (Caesar's extra attacks,
+//     Lotus Swordmaiden's hits, Gunshin's extra hit...), the remaining hits are cancelled (e.g. the next enemy enters and stuns it).
+//     Extends riftChainStopsOnStun (Rift Dragon) to every multi-hit card. Per in-game observation. (Check lives in app-7e's attack loop.)
+PATCH.multiHitStopsOnStun=true;
+PATCH.multiHitExtraActions={'Triple Petal Slash':{normal:0.22,fabled:0.30}};
 {
   let EA_seconds=0;
   const EA_baseEnter=enter;
@@ -392,11 +409,34 @@ PATCH.entryAnimations={'Apex Dragon':1.25,'Starfall Barrage':1.25}; // Vorrath, 
     if(s)EA_seconds+=s;
     return EA_baseEnter.apply(this,arguments);
   };
+  let EA_actionAdj=0;
+  const EA_baseAfter=after;
+  after=function(f,t,dealt,own,foes,r,ctx,killed,meta){
+    const s=PATCH.attackAnimations&&f&&f.ability&&PATCH.attackAnimations[f.ability.name];
+    if(s&&(!s.fabledOnly||FULL_fab(f)))EA_seconds+=s.seconds;
+    const mh=PATCH.multiHitExtraActions&&f&&f.ability&&PATCH.multiHitExtraActions[f.ability.name];
+    if(mh){f._ehits=(f._ehits||0)+1;if(f._ehits>1)EA_actionAdj+=(FULL_fab(f)?mh.fabled:mh.normal)-1}
+    return EA_baseAfter.apply(this,arguments);
+  };
+  const EA_baseDamage=damage;
+  damage=function(a,tg,d,r,ctx,ignore,meta){
+    const out=EA_baseDamage.apply(this,arguments);
+    if(PATCH.dodgeActions&&meta&&meta.direct===true&&out===0&&d>0&&tg&&tg.hp>0&&!(a&&a._ehits>=1&&PATCH.multiHitExtraActions&&PATCH.multiHitExtraActions[a.ability?.name]))EA_actionAdj+=PATCH.dodgeActions;
+    return out;
+  };
+  const EA_baseTurnStart=turnStart;
+  turnStart=function(f){if(f)f._ehits=0;return EA_baseTurnStart.apply(this,arguments)};
+  const EA_baseLogEvent=FULL_logEvent;
+  FULL_logEvent=function(events,event){
+    if(event&&event.type==='stall'&&PATCH.stunSkipActions&&/Stunned|Frozen/.test(event.detail||''))EA_actionAdj+=PATCH.stunSkipActions;
+    return EA_baseLogEvent.apply(this,arguments);
+  };
   const EA_baseBattle=battle;
   battle=function(){
-    const before=EA_seconds;
+    const before=EA_seconds,adjBefore=EA_actionAdj;
     const b=EA_baseBattle.apply(this,arguments);
-    const extra=EA_seconds-before;
+    const extra=EA_seconds-before,adj=EA_actionAdj-adjBefore;
+    if(adj&&b&&typeof b.actions==='number')b.actions=Math.max(0,b.actions+adj);
     // The run timer is (actions x 0.75s + changes x 0.2s) / battle speed, so convert the real seconds into action units.
     if(extra>0&&b&&typeof b.actions==='number'){
       const speed=Math.max(0.01,Number(state.speed)||1),perAction=typeof TIMING_ACTION_SECONDS==='number'?TIMING_ACTION_SECONDS:0.75;
