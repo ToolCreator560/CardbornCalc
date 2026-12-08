@@ -498,6 +498,29 @@ queueMicrotask(()=>{
   };
 });
 
+// 39) feastAnySlot: Mimic's Treacherous Feast picks a random enemy SLOT, dead ones included; on a dead slot nothing happens.
+//     In-game video (1x speed): with 2-3 living enemies behind the active one, feasts often killed nobody, even though
+//     the hit (100% of Mimic's damage when Fabled) kills any enemy at that floor. Each feast also plays its own animation,
+//     so it costs time like an attack (feastActions), whether it hits or not.
+PATCH.feastAnySlot=true;
+PATCH.feastActions=0.45; // calibrated on a 47-min 2.5x recording (floors 2839-3877 = 2.72 s/floor) + ~3h run gaps; 0 was ~15% fast, 1 was ~17% slow.
+let FEAST_procs=0;
+queueMicrotask(()=>{
+  const FS_baseTurnStart=turnStart;
+  turnStart=function(f,t,own,foes,r,ctx){
+    if(!PATCH.feastAnySlot||!f||f.ability?.name!=='Treacherous Feast'||!Array.isArray(foes))return FS_baseTurnStart.apply(this,arguments);
+    const ab=f.ability;f.ability={...ab,name:'Treacherous Feast (slot)'};
+    let out;try{out=FS_baseTurnStart.apply(this,arguments)}finally{f.ability=ab}
+    if(f.dead||f.hp<=0||(typeof FULL_enabled==='function'&&!FULL_enabled(f,ctx)))return out;
+    FEAST_procs++;
+    const slots=foes.slice(0,Math.max(4,foes.length)).filter(Boolean),e=slots.length?pick(r,slots):null;
+    if(e&&!e.dead&&e.hp>0){const res=FULL_effectDamage(f,e,Math.floor(f.atk*(FULL_fab(f)?1:.20)),r,ctx);if(res.killed)f.hp=f.max}
+    return out;
+  };
+  const FS_baseBattle=battle;
+  battle=function(){FEAST_procs=0;const b=FS_baseBattle.apply(this,arguments);if(b&&PATCH.feastActions&&FEAST_procs)b.actions=(b.actions||0)+FEAST_procs*PATCH.feastActions;FEAST_procs=0;return b};
+});
+
 // 35) compareTeams: when 2+ teams have results, a "Which team is worth it?" table under the results compares them per hour
 //     (floors/hour, cards/hour) as well as per run (median floor, bad-run floor, run time, Void Luck at the median floor).
 //     Per-hour figures use every simulated run: total floors (or cards) / total run time. Restart time between runs is not included.
@@ -607,6 +630,9 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
 
 // 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
 PATCH.updateLog=[
+  {v:'0.2',items:[
+    "Attempted to correct Mimic's speed (may still have some issues but should be more accurate than before)"
+  ]},
   {v:'0.1',items:[
     'Fixed an interaction with Eternal Knight where its reflect bypassed shields and HP shields',
     'Added separate bans for teams: you can now choose whether each team uses the shared bans or its own bans',
