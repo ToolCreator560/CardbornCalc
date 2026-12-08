@@ -471,3 +471,180 @@ PATCH.abilityDamageSkipsSamhain=true;
     finally{f._samhainUsed=was}
   };
 }
+
+// 37) reflectRespectsBlocks: a reflect (Eternal Knight's Fate Reversal) is stopped by a block-type shield on the
+//     attacker, e.g. the shield Caesar gains from a kill. In game the reflect shows "Dodged!" and Caesar takes no damage.
+//     A health shield (e.g. Soul Harvester's, which stacks 12% max HP per kill) soaks the reflect first; only the rest gets through.
+//     If the reflect breaks a Solar Ward shield, the reflector gets Solar Ward's burn (in-game test: Eternal Knight lost ~10%). Other ability damage still ignores defenses as before.
+PATCH.reflectRespectsBlocks=true;
+// Reflects only count damage up to the reflecting card's remaining HP (overkill is not reflected): when a huge hit
+// lands on a low-HP Eternal Knight or Shardsprite, the attacker barely gets scratched in game.
+PATCH.reflectCapsAtHp=false; // OFF: in-game test showed an 84K-ATK Eternal Knight reflecting ~60% of a 134M hit (not capped).
+queueMicrotask(()=>{
+  let RB_blocked=false,RB_capped=null;
+  const RB_baseLog=FULL_logEvent;
+  FULL_logEvent=function(events,e){
+    if(RB_blocked&&e&&typeof e.detail==='string'&&e.detail.startsWith('Fate Reversal reflected')){RB_blocked=false;const m=e.detail.match(/ onto (.+?) \(/);e={...e,detail:`Fate Reversal reflect was blocked by ${m?m[1]:'the attacker'}'s shield (no damage)`}}
+    if(RB_capped!==null&&e&&typeof e.detail==='string'&&e.detail.startsWith('Fate Reversal reflected')){const v=RB_capped,k=v>=1e6?(v/1e6).toFixed(v>=1e8?0:1)+'M':v>=1e3?(v/1e3).toFixed(1)+'K':String(v);RB_capped=null;e={...e,detail:e.detail.replace(/^Fate Reversal reflected \S+ damage/,`Fate Reversal reflected ${k} damage (capped at ${e.card}'s HP)`)}}
+    return RB_baseLog.apply(this,[events,e,...[].slice.call(arguments,2)]);
+  };
+  const RB_base=FULL_effectDamage;
+  FULL_effectDamage=function(a,t,d,r,ctx,ignore=false,meta={}){
+    if(meta&&meta.reflect){RB_blocked=false;RB_capped=null}
+    if(PATCH.reflectCapsAtHp&&meta&&meta.reflect&&a&&d>0){const n=a.ability?.name,pct=n==='Fate Reversal'?(FULL_fab(a)?.60:.35):n==='Refraction'?.30:0;if(pct){const cap=Math.floor(Math.max(0,a.hp)*pct);if(d>cap){d=cap;RB_capped=cap;if(d<=0)return{dealt:0,killed:false}}}}
+    if(PATCH.reflectRespectsBlocks&&meta&&meta.reflect&&t&&!t.dead&&t.hp>0&&(t.shields||0)>0){t.shields--;RB_blocked=true;return{dealt:0,killed:false}}
+    if(PATCH.reflectRespectsBlocks&&meta&&meta.reflect&&t&&!t.dead&&t.hp>0&&(t.shieldHp||0)>0&&d>0){const q=Math.min(t.shieldHp,Math.floor(d));t.shieldHp-=q;d=Math.floor(d)-q;if(t.shieldHp<=0&&t._solarBurnPct&&a&&!a.dead&&a.hp>0){RB_base.call(this,t,a,Math.floor(a.max*t._solarBurnPct),r,ctx,true,{burn:true})}if(d<=0){RB_blocked=true;return{dealt:0,killed:false}}}
+    return RB_base.call(this,a,t,d,r,ctx,ignore,meta);
+  };
+});
+
+// 35) compareTeams: when 2+ teams have results, a "Which team is worth it?" table under the results compares them per hour
+//     (floors/hour, cards/hour) as well as per run (median floor, bad-run floor, run time, Void Luck at the median floor).
+//     Per-hour figures use every simulated run: total floors (or cards) / total run time. Restart time between runs is not included.
+PATCH.compareTeams=true;
+if(PATCH.compareTeams&&typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!=='undefined'&&!window.__compareTeams){
+  window.__compareTeams=true;
+  const fmt=n=>Math.round(Number(n)||0).toLocaleString('en-US');
+  const CT_stats=(t,i)=>{
+    const r=t.result,runs=(r&&r.runs)||[];if(!runs.length)return null;
+    const floors=runs.map(x=>Math.max(0,Number(x.cleared)||0)),secs=runs.map(x=>Number(x.seconds)||PATCH_totalRunSeconds(x)||0);
+    const sumF=floors.reduce((a,b)=>a+b,0),sumS=secs.reduce((a,b)=>a+b,0),sumC=floors.reduce((a,f)=>a+REWARDS_totalCards(f),0);
+    const sorted=[...floors].sort((a,b)=>a-b),med=Math.round(Number(r.med)||sorted[Math.floor((sorted.length-1)/2)]);
+    const lead=(t.cards||[]).find(c=>c&&c.name);
+    return{i,name:`Team ${i+1}`,lead:lead?lead.name:'',n:runs.length,med,bad:sorted[Math.floor((sorted.length-1)*.1)],
+      runSec:sumS/runs.length,fph:sumS?sumF/sumS*3600:0,cph:sumS?sumC/sumS*3600:0,cardsRun:sumC/runs.length,
+      voidLuck:(REWARDS_bonuses(med)||{}).void||0};
+  };
+  const CT_html=()=>{
+    const rows=state.teams.map((t,i)=>t.result?CT_stats(t,i):null).filter(Boolean);
+    if(rows.length<2)return'';
+    const best=(k,lowBad)=>Math.max(...rows.map(x=>x[k]));
+    const cols=[['Median floor','med',v=>fmt(v)],['Bad run (10%)','bad',v=>fmt(v)],['Run time','runSec',v=>time(v),true],
+      ['Floors / hour','fph',v=>fmt(Math.round(v))],['Cards / run','cardsRun',v=>REWARDS_fmt(v)],['Cards / hour','cph',v=>REWARDS_fmt(v)],['Void Luck','voidLuck',v=>'+'+REWARDS_fmt(v)]];
+    const top=k=>Math.max(...rows.map(x=>x[k]));
+    const head=`<tr><th>Team</th>${cols.map(c=>`<th>${c[0]}</th>`).join('')}</tr>`;
+    const body=rows.map(x=>`<tr><td><b>${x.name}</b><small>${esc(x.lead)}</small></td>${cols.map(([,k,f,neutral])=>`<td class="${!neutral&&x[k]===top(k)?'ct-best':''}">${f(x[k])}</td>`).join('')}</tr>`).join('');
+    const byC=[...rows].sort((a,b)=>b.cph-a.cph),byF=[...rows].sort((a,b)=>b.med-a.med);
+    const pct=(a,b)=>b>0?Math.round((a/b-1)*100):0;
+    let verdict=`<b>Most cards per hour: ${byC[0].name}</b> (${esc(byC[0].lead)}), ${pct(byC[0].cph,byC[1].cph)}% more than ${byC[1].name}.`;
+    if(byF[0].i!==byC[0].i)verdict+=` <b>${byF[0].name}</b> reaches higher floors (median ${fmt(byF[0].med)} vs ${fmt(byC[0].med)}), which is better for floor-based bonuses like Void Luck.`;
+    else verdict+=` It also reaches the highest floors.`;
+    const fewRuns=rows.some(x=>x.n<15)?` <small>Some teams have fewer than 15 runs, so small differences may be noise.</small>`:'';
+    return`<section class="compare-teams"><div class="ct-head"><span>WHICH TEAM IS WORTH IT?</span><small>Per hour = all simulated runs' floors (or cards) / their total time. Restart time between runs not included.</small></div><div class="ct-scroll"><table>${head}${body}</table></div><p class="ct-verdict">${verdict}${fewRuns}</p></section>`;
+  };
+  const CT_decorate=()=>{
+    root.querySelectorAll('.compare-teams').forEach(x=>x.remove());
+    const grid=root.querySelector('.result-grid');if(!grid)return;
+    const h=CT_html();if(h)grid.insertAdjacentHTML('afterend',h);
+  };
+  // Wrap render after every other file has loaded, so this runs last.
+  queueMicrotask(()=>{const CT_baseRender=render;render=function(){const out=CT_baseRender.apply(this,arguments);try{CT_decorate()}catch(e){console.error(e)}return out};try{CT_decorate()}catch(_){}});
+  const CT_style=document.createElement('style');
+  CT_style.textContent=`.compare-teams{margin-top:14px;border:1px solid var(--line-soft,#283544);background:var(--surface-2,#0d131a);border-radius:12px;padding:12px}
+.ct-head span{display:block;color:#a8c8ce;font-size:10px;font-weight:850;letter-spacing:.1em}.ct-head small{color:#7f8fa0;font-size:11px}
+.ct-scroll{overflow-x:auto;margin-top:8px}.compare-teams table{width:100%;border-collapse:collapse;font-size:12px}
+.compare-teams th{color:#8ea0b2;font-weight:700;text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid var(--line-soft,#283544)}
+.compare-teams th:first-child,.compare-teams td:first-child{text-align:left}
+.compare-teams td{color:#c3d0dc;text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid rgba(255,255,255,.05)}
+.compare-teams td small{display:block;color:#7f8fa0;font-size:10px}.compare-teams td.ct-best{color:#7ee2a8;font-weight:800}
+.ct-verdict{margin:10px 0 0;color:#c3d0dc;font-size:12.5px;line-height:1.45}.ct-verdict small{color:#7f8fa0}`;
+  document.head.appendChild(CT_style);
+}
+
+// 36) teamBans: each team can use its own ban list. The "Bans" dropdown in the loadout header picks either
+//     "Shared" (default: whatever the ban box currently shows, as before) or one of the Ban 1-4 presets for that team.
+//     Edit a preset's bans by selecting its tab (Ban 1-4) in the ban box as usual.
+PATCH.teamBans=true;
+if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!=='undefined'&&!window.__teamBans){
+  window.__teamBans=true;
+  const TB_KEY='cbt_team_ban_presets_v1';
+  let TB_map={};try{TB_map=JSON.parse(localStorage.getItem(TB_KEY)||'{}')||{}}catch(_){TB_map={}}
+  const TB_save=()=>{try{localStorage.setItem(TB_KEY,JSON.stringify(TB_map))}catch(_){}};
+  const TB_get=i=>{const v=TB_map[i];return Number.isInteger(v)&&v>=0&&v<=3?v:null};
+  const TB_hasPresets=()=>typeof BAN_PRESET_visible==='function'&&Array.isArray(state.banPresets);
+  const TB_bansFor=i=>{
+    const p=TB_get(i);
+    if(p===null||!TB_hasPresets())return[...state.bans];
+    try{if(typeof BAN_PRESET_syncFromState==='function')BAN_PRESET_syncFromState()}catch(_){}
+    return[...BAN_PRESET_visible(state.banPresets[p])];
+  };
+  const TB_used={};
+  const TB_label=i=>{const p=TB_get(i);return p===null?'Shared':`Ban ${p+1}`};
+  queueMicrotask(()=>{
+    if(typeof PARALLEL_runTeam==='function'){const base=PARALLEL_runTeam;PARALLEL_runTeam=function(payload,onProgress){const ti=payload&&payload.teamIndex;if(Number.isInteger(ti)){const b=TB_bansFor(ti);TB_used[ti]={label:TB_label(ti),bans:b};payload={...payload,bans:b}}return base.call(this,payload,onProgress)}}
+    if(typeof PROGRESS_runTeamWorkers==='function'){const base=PROGRESS_runTeamWorkers;PROGRESS_runTeamWorkers=function(workers,o){if(o&&Number.isInteger(o.ti)){const b=TB_bansFor(o.ti);TB_used[o.ti]={label:TB_label(o.ti),bans:b};o={...o,bans:b}}return base.call(this,workers,o)}}
+    // Debug replays ("click for debug") must rebuild the floor with the bans that team was simulated with.
+    let TB_override=null;
+    if(typeof makeEnemy==='function'){const base=makeEnemy;makeEnemy=function(){if(!TB_override)return base.apply(this,arguments);const s=state.bans;state.bans=TB_override;try{return base.apply(this,arguments)}finally{state.bans=s}}}
+    if(typeof showRunDebug==='function'){const base=showRunDebug;showRunDebug=function(teamIndex,runIndex){const u=TB_used[teamIndex],run=state.teams[teamIndex]?.result?.runs?.[runIndex];if(!u||!run)return base.apply(this,arguments);const key=u.bans.join('|');if(run._tbDebugKey!==key){run.debug=null;run._tbDebugKey=key}TB_override=u.bans;try{return base.apply(this,arguments)}finally{TB_override=null}}}
+    const baseRender=render;
+    render=function(){const out=baseRender.apply(this,arguments);try{TB_decorate()}catch(e){console.error(e)}return out};
+    try{TB_decorate()}catch(_){}
+  });
+  function TB_decorate(){
+    const copy=root.querySelector('[data-copy]');
+    if(copy&&TB_hasPresets()&&!root.querySelector('#teamBanSel')){
+      const i=state.team,cur=TB_get(i);
+      const opt=(v,l)=>`<option value="${v}" ${String(cur)===String(v)?'selected':''}>${l}</option>`;
+      const counts=[0,1,2,3].map(p=>{try{return BAN_PRESET_visible(state.banPresets[p]).length}catch(_){return 0}});
+      const html=`<label class="tb-wrap" title="Which ban list this team uses when simulated">Bans <select id="teamBanSel">${opt('','Shared')}${[0,1,2,3].map(p=>opt(p,`Ban ${p+1} (${counts[p]})`)).join('')}</select></label>`;
+      copy.parentElement.insertAdjacentHTML('afterbegin',html);
+      root.querySelector('#teamBanSel').onchange=e=>{const v=e.target.value;if(v==='')delete TB_map[state.team];else TB_map[state.team]=+v;TB_save();render()};
+    }
+    // Team tabs: show which ban list each team uses (only when not Shared).
+    [...root.querySelectorAll('button')].filter(b=>/^Team \d/.test((b.innerText||'').trim())).forEach((b,i)=>{
+      b.querySelector('.tb-tag')?.remove();const p=TB_get(i);if(p!==null)b.insertAdjacentHTML('beforeend',`<small class="tb-tag">Ban ${p+1}</small>`);
+    });
+    // Result cards: show the ban list each result was simulated with.
+    const cards=[...root.querySelectorAll('.result-card')],withRes=state.teams.map((t,i)=>t.result?i:-1).filter(i=>i>=0);
+    cards.forEach((c,k)=>{c.querySelector('.tb-used')?.remove();const u=TB_used[withRes[k]];if(u)c.querySelector('.result-head')?.insertAdjacentHTML('beforeend',`<small class="tb-used" title="${esc(u.bans.join(', '))}">Bans: ${u.label} · ${u.bans.length}</small>`)});
+  }
+  const TB_style=document.createElement('style');
+  TB_style.textContent=`.tb-wrap{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#8ea0b2;margin-right:6px}.tb-wrap select{background:var(--surface-3,#111821);color:#c3d0dc;border:1px solid var(--line-soft,#283544);border-radius:7px;padding:3px 6px;font-size:11px}
+.tb-tag{display:block;color:#ffd35a;font-size:9px;font-weight:700}.tb-used{display:block;color:#8ea0b2;font-size:10.5px;margin-top:2px}`;
+  document.head.appendChild(TB_style);
+}
+
+// 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
+PATCH.updateLog=[
+  {v:'0.1',items:[
+    'Fixed an interaction with Eternal Knight where its reflect bypassed shields and HP shields',
+    'Added separate bans for teams: you can now choose whether each team uses the shared bans or its own bans',
+    'Added an experimental team comparison: when testing multiple teams it shows which team is best in each aspect (might be inaccurate for some cards like Mimic that have bugged times)'
+  ]}
+];
+if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!=='undefined'&&!window.__updateLog){
+  window.__updateLog=true;
+  const UL_esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const UL_close=()=>document.querySelector('.ul-overlay')?.remove();
+  const UL_open=()=>{
+    UL_close();
+    const html=PATCH.updateLog.map(u=>`<h3>Update ${UL_esc(u.v)}</h3><ul>${u.items.map(x=>`<li>${UL_esc(x)}</li>`).join('')}</ul>`).join('');
+    const o=document.createElement('div');o.className='ul-overlay';
+    o.innerHTML=`<div class="ul-box" role="dialog" aria-label="Update log"><div class="ul-top"><b>Update log</b><button type="button" class="ul-x" aria-label="Close">×</button></div>${html}</div>`;
+    o.addEventListener('click',e=>{if(e.target===o||e.target.closest('.ul-x'))UL_close()});
+    document.body.appendChild(o);
+  };
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')UL_close()});
+  const UL_decorate=()=>{
+    const h=document.querySelector('#app header.topbar, header.topbar');
+    if(!h||h.querySelector('.ul-btn'))return;
+    const b=document.createElement('button');b.type='button';b.className='ul-btn';b.textContent=`Update log · ${PATCH.updateLog[0].v}`;
+    b.addEventListener('click',UL_open);h.appendChild(b);
+  };
+  queueMicrotask(()=>{
+    const base=render;
+    render=function(){const out=base.apply(this,arguments);try{UL_decorate()}catch(e){console.error(e)}return out};
+    try{UL_decorate()}catch(_){}
+  });
+  const st=document.createElement('style');
+  st.textContent=`header.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ul-btn{background:var(--surface-3,#111821);color:#c3d0dc;border:1px solid var(--line-soft,#283544);border-radius:9px;padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap}
+.ul-btn:hover{border-color:#ffd35a;color:#ffd35a}
+.ul-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:70px 14px;z-index:9999}
+.ul-box{background:#121a23;border:1px solid #283544;border-radius:12px;max-width:560px;width:100%;max-height:75vh;overflow:auto;padding:14px 18px;color:#c3d0dc;font-size:13.5px;line-height:1.45}
+.ul-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.ul-top b{font-size:15px;color:#fff}
+.ul-x{background:none;border:0;color:#8ea0b2;font-size:22px;cursor:pointer;line-height:1}
+.ul-box h3{margin:10px 0 4px;font-size:13px;color:#ffd35a;letter-spacing:.04em}.ul-box ul{margin:0;padding-left:18px}.ul-box li{margin:4px 0}`;
+  document.head.appendChild(st);
+}
