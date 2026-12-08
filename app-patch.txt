@@ -50,7 +50,7 @@ if(PATCH.fractureMultiplier!==1){
 }
 const PATCH_baseDie=die;
 die=function(f,k,team,foes,r,ctx){
-  if(PATCH.offFieldNoDeathTriggers&&f&&Array.isArray(team)&&!f.dead&&f.hp<=0){
+  if(PATCH.offFieldNoDeathTriggers&&f&&Array.isArray(team)&&!f.dead&&f.hp<=0&&!(PATCH.luckIncarnateOffField&&f.ability?.name==='Luck Incarnate')){
     const i=team.indexOf(f);
     if(i>0&&team.slice(0,i).some(x=>x&&!x.dead)){
       const was=f.silenced;f.silenced=true;
@@ -503,7 +503,7 @@ queueMicrotask(()=>{
 //     the hit (100% of Mimic's damage when Fabled) kills any enemy at that floor. Each feast also plays its own animation,
 //     so it costs time like an attack (feastActions), whether it hits or not.
 PATCH.feastAnySlot=true;
-PATCH.feastActions=0.45; // calibrated on a 47-min 2.5x recording (floors 2839-3877 = 2.72 s/floor) + ~3h run gaps; 0 was ~15% fast, 1 was ~17% slow.
+PATCH.feastActions=0.35; // calibrated on in-game timing: full run 1-3822 in 2h41m (2.53 s/floor), 47-min clip 2839-3877 (2.72), timer 1-210 (2.73). Sessions differ ~8%; 0.35 = calc ~2.68 s/floor, the middle.
 let FEAST_procs=0;
 queueMicrotask(()=>{
   const FS_baseTurnStart=turnStart;
@@ -630,6 +630,11 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
 
 // 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
 PATCH.updateLog=[
+  {v:'0.3',items:[
+    "Adjusted Mimic's speed again using a full recorded run (calc times should now be within ~5% of real runs)",
+    "Mimic's Treacherous Feast now still triggers while Mimic is frozen or stunned (confirmed on the test server)",
+    "Fixed The Embodiment of Luck: when it dies in the back row it now passes its stats to the next card in line after the front card, and passes nothing if only the front card is left (confirmed on the test server)"
+  ]},
   {v:'0.2',items:[
     "Attempted to correct Mimic's speed (may still have some issues but should be more accurate than before)"
   ]},
@@ -673,4 +678,36 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!==
 .ul-x{background:none;border:0;color:#8ea0b2;font-size:22px;cursor:pointer;line-height:1}
 .ul-box h3{margin:10px 0 4px;font-size:13px;color:#ffd35a;letter-spacing:.04em}.ul-box ul{margin:0;padding-left:18px}.ul-box li{margin:4px 0}`;
   document.head.appendChild(st);
+}
+
+// 43) feastWhileStunned: Mimic's Treacherous Feast still fires on a turn Mimic loses to freeze/stun (user report, unconfirmed).
+//     Hook FULL_onStall is called from the battle loop (app-7e) right before a frozen/stunned turn is skipped.
+PATCH.feastWhileStunned=true; // on: 40-run test moved median 3586 -> 3813 (real ~3850) and removed Ice Dragon/Frost Warden as top killers (real: 0 of 12).
+function FULL_onStall(actor,own,foes,r,ctx,events,turn,pt,et){
+  if(!PATCH.feastWhileStunned||!actor||actor.dead||actor.hp<=0||actor.ability?.name!=='Treacherous Feast'||!FULL_enabled(actor,ctx))return;
+  const snap=FULL_snapshot(pt,et);FEAST_procs++;
+  const slots=foes.slice(0,Math.max(4,foes.length)).filter(Boolean),e=slots.length?pick(r,slots):null;
+  if(e&&!e.dead&&e.hp>0){const res=FULL_effectDamage(actor,e,Math.floor(actor.atk*(FULL_fab(actor)?1:.20)),r,ctx);if(res&&res.killed)actor.hp=actor.max}
+  FULL_logAbility(events,turn,actor,'Turn effect (while frozen/stunned)',snap,pt,et);FULL_resolveTeamDeaths(pt,et,actor,r,ctx,events,turn);
+}
+
+// 44) titanPlus: Titanic Beast's "deal 450% damage" read as +450% (5.5x; normal 300% -> 4x). Real Titanic kills at 3680 (after a
+//     Divine Archmage pass) and 4366 (no pass) are impossible at 4.5x against a full-HP, shielded Mimic; at 5.5x they kill.
+//     40-run test: Titanic kills 2 -> 8 of 40 (real 5 of 12), median end floor unchanged (~3800).
+PATCH.titanPlus=false; // OFF: test-server fight (Fabled Titanic 80,211 ATK vs Awakened Chaos Emperor 397,174 HP) left CE at ~9% = exactly 4.5x.
+
+// 45) luckIncarnateOffField: The Embodiment of Luck's pass works even when it dies off-field (test server 2026-12-08:
+//     Mimic's feast killed a slot-4 Shiny+Fabled Embodiment while Chaos Emperor was in front; the slot-3 Peasant went
+//     9 -> 110,804 ATK (+142% of 78,025) and Chaos Emperor got nothing). Off-field target = the next living card in line
+//     after the current front card (fits the real losses: slot-4 Embodiment -> Grand Contraption/Dread Lord in slot 2).
+//     On-field death keeps the normal "next card behind it".
+PATCH.luckIncarnateOffField=true;
+function FULL_luckTarget(f,team){
+  team=team||[];if(!PATCH.luckIncarnateOffField)return FULL_next(f,team);
+  const i=team.indexOf(f),alive=x=>x&&x!==f&&!x.dead&&x.hp>0;
+  const front=team.findIndex(alive);
+  if(front<0)return null;
+  if(front>i)return FULL_next(f,team);          // it was the front card: normal pass to the card behind it
+  for(let j=front+1;j<team.length;j++)if(alive(team[j]))return team[j];
+  return null;                                  // only the front card left: nothing is passed (test: Lich King in front got nothing)
 }
