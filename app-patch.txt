@@ -139,12 +139,16 @@ die=function(f,k,team,foes,r,ctx){
 //     also bans its skins (game update). Skins use their base card's ability. ASSUMPTION: every card in the pool, skins included, is equally likely to be picked.
 //     Set false for the old behaviour (skins never appear).
 PATCH.skinsInEnemyPool=true;
+PATCH.skinPickPerCard=false; // #64 experimental, see makeEnemy below
 const SKIN_baseName=n=>{const i=String(n).indexOf('(');return i>0?n.slice(0,i).trim():n};
 function SKIN_enemyPool(){const bans=state.bans||[];return CARDS.filter(c=>(!c.isSecret||String(c.name).includes('('))&&!bans.includes(c.name)&&!bans.includes(SKIN_baseName(c.name)))}
 const SKIN_baseMakeEnemy=makeEnemy;
 makeEnemy=function(floor,r){
   if(!PATCH.skinsInEnemyPool)return SKIN_baseMakeEnemy(floor,r);
   const s=infiniteStats(floor),pool=SKIN_enemyPool();
+  // #64 skinPickPerCard (experimental, off): pick a base card first, then 50/50 base or one of its skins, so skins don't add extra pool entries.
+  if(PATCH.skinPickPerCard){const bases=pool.filter(c=>!String(c.name).includes('(')),skinsOf=n=>pool.filter(c=>String(c.name).includes('(')&&SKIN_baseName(c.name)===n);
+    return Array.from({length:4},(_,i)=>{const b=pick(r,bases),sk=skinsOf(b.name);const c=sk.length&&r()<0.5?pick(r,sk):b;return fighter(c,flags(),'e',i,s)})}
   return Array.from({length:4},(_,i)=>fighter(pick(r,pool),flags(),'e',i,s));
 };
 if(typeof PROGRESS_makeEnemy==='function'){const SKIN_baseProgressEnemy=PROGRESS_makeEnemy;PROGRESS_makeEnemy=function(floor,r,pool){return PATCH.skinsInEnemyPool?makeEnemy(floor,r):SKIN_baseProgressEnemy(floor,r,pool)}}
@@ -373,10 +377,10 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!==
     const html=SG_orig.apply(this,arguments),r=t&&t.result;
     if(!r||!r.runs||!html.includes('class="ending-enemies"'))return html;
     const groups={};
-    for(const run of r.runs)for(const n of run.last||[]){const b=SG_base(n),g=groups[b]||(groups[b]={n:0,parts:{}});g.n++;g.parts[n]=(g.parts[n]||0)+1}
+    const useK=r.runs.some(x=>x&&x.killer);for(const run of r.runs)for(const n of (useK?(run.killer?[run.killer]:[]):(run.last||[]))){const b=SG_base(n),g=groups[b]||(groups[b]={n:0,parts:{}});g.n++;g.parts[n]=(g.parts[n]||0)+1}
     const common=Object.entries(groups).sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0])).slice(0,6);
     const chips=common.map(([b,g])=>{const p=Object.keys(g.parts);const tip=p.length>1||p[0]!==b?' title="'+esc(Object.entries(g.parts).map(([k,v])=>k+' ×'+v).join(', '))+'"':'';return`<i${tip}>${esc(b)}${p.length>1||p[0]!==b?' <small>+skins</small>':''} <b>×${g.n}</b></i>`}).join('');
-    return html.replace(/<div class="ending-enemies">[\s\S]*?<\/div><\/div>/,`<div class="ending-enemies"><span>Most common losing-floor enemies</span><div class="enemy-chips">${chips}</div></div>`);
+    return html.replace(/<div class="ending-enemies">[\s\S]*?<\/div><\/div>/,`<div class="ending-enemies"><span${useK?' title="The enemy that killed your strongest card in each losing run"':''}>${useK?'Most common run enders':'Most common losing-floor enemies'}</span><div class="enemy-chips">${chips}</div></div>`);
   };
 }
 
@@ -639,6 +643,9 @@ PATCH.updateLog=[
     "Rift Dragon's bonus attack can no longer chain into more bonus attacks: max 2 attacks per turn (confirmed on the test server)",
     "Titanic Beast's 300%/450% now only boosts its first hit; Gunshin's extra attack no longer repeats it",
     "The Grand Contraption can no longer summon itself",
+    "Dread Lord now revives in place and stays in front instead of moving to the back",
+    "Added card art for the event cards (The Pumpkin King, Jack-o'-Lantern and its skin, Samhain, Solara, Aeon, Headless Horseman, Banshee, Lantern Warden, Candy Golem) and for 6 skins that were showing their base card's art (Caesar, Vampire, Flare King, Janus, Werewolf, Witch)",
+    "\"Most common losing-floor enemies\" is now \"Most common run enders\": the enemy that killed your strongest card in each losing run",
     "Re-adjusted Mimic's speed after these changes (rerun saved team comparisons)"
   ]},
   {v:'0.3',items:[
@@ -701,7 +708,39 @@ PATCH.titanFirstHitOnly=true;PATCH.gunshinExtraNoMult=true;
 // #53 feastLivingOnly: Treacherous Feast only targets LIVING enemies (front card included), also on frozen/stunned turns. Test server: it can't hit dead slots; the old 'misses' were feast + attack both on the front card.
 PATCH.feastLivingOnly=true;
 // #54 feastFrontKillEndsTurn: if Treacherous Feast kills the card Mimic is facing, Mimic does not attack that turn; the next enemy attacks, then the feast fires again (test server: 2x SF Iron Legionnaire vs SF Mimic).
-PATCH.feastFrontKillEndsTurn=true; // on: 40-run test moved median 3586 -> 3813 (real ~3850) and removed Ice Dragon/Frost Warden as top killers (real: 0 of 12).
+PATCH.feastFrontKillEndsTurn=true;
+// #58 dreadLordStaysFront: Dread Lord's Shadow Rebirth revives it in place (it stays in front), unlike other revives that go to the back (player report).
+PATCH.dreadLordStaysFront=true;
+// #62 localArt: card art for event cards the calc had no picture for (cropped from player screenshots, stored in ./img/).
+//     Used wherever the calc shows card art (library, visual replay, loss log). Skins without their own art use the base card's.
+if(typeof window!=='undefined'&&typeof img==='function'&&!window.__localArt){const ART_local={"The Pumpkin King":'./img/the-pumpkin-king.jpg',"Jack-o'-Lantern":'./img/jack-o-lantern.jpg',"Jack-o'-Lantern(Will-o'-Wisp)":'./img/jack-o-lantern-will-o-wisp.jpg',"Samhain, Lord of the Last Harvest":'./img/samhain.jpg',"Solara, the Dawn Herald":'./img/solara.jpg',"Aeon, Keeper of Hours":'./img/aeon.jpg',"Headless Horseman":'./img/headless-horseman.jpg',"Banshee":'./img/banshee.jpg',"Lantern Warden":'./img/lantern-warden.jpg',"Candy Golem":'./img/candy-golem.jpg',"Caesar, Eternal Conqueror(Timeless)":'./img/caesar-timeless.jpg',"Vampire(The Count)":'./img/vampire-the-count.jpg',"Flare King(Solar Emperor)":'./img/flare-king-solar-emperor.jpg',"Janus, God of Beginnings(Eternal)":'./img/janus-eternal.jpg',"Werewolf(Blood Moon)":'./img/werewolf-blood-moon.jpg',"Witch(Hag of Hallows)":'./img/witch-hag-of-hallows.jpg'};
+  const ART_pick=c=>{const n=String(c?.name||''),m=/^(.+?)\s*\([^()]*\)$/.exec(n);return ART_local[n]||(m?ART_local[m[1]]:'')||''};
+  if(typeof PATCH_imageSources==='function'){const ART_srcs=PATCH_imageSources;PATCH_imageSources=function(c){const ex=ART_local[String(c?.name||'')];if(ex)return[ex];const l=ART_srcs.apply(this,arguments)||[];if(l.length)return l;const a=ART_pick(c);return a?[a]:l}}
+  window.__localArt=true;
+
+  const ART_base=img;
+  img=function(c){const ex=ART_local[String(c?.name||'')];if(ex)return ex;let v='';try{v=ART_base(c)}catch(_){}if(v)return v;const n=String(c?.name||''),m=/^(.+?)\s*\([^()]*\)$/.exec(n);return ART_local[n]||(m?ART_local[m[1]]:'')||''};
+}
+// #59 runKiller: each losing run records the enemy that killed your strongest card (highest starting HP x ATK),
+//     so "Most common run enders" shows real killers instead of every card in the losing lineup.
+function PATCH_runKiller(t,seed,floor,corr){const k=PATCH_runKillerRaw(t,seed,floor,corr);if(!k)return k;
+  // Summoned cards are not in the lineup; the game credits the card that summoned them (e.g. Gnomelord Technician -> The Grand Contraption).
+  try{const r=rng32(floorSeed(seed,floor)),line=makeEnemy(floor,r).slice(0,4).map(x=>x.card.name);if(line.includes(k))return k;
+    const c=BY.get(k);if(c&&c.weatherLock==='GnomeRaid'&&line.includes('The Grand Contraption'))return'The Grand Contraption';
+    if(/goblin/i.test(k)){const g=line.find(n=>BY.get(n)?.ability?.name==='Goblin Rally');if(g)return g}}catch(_){}
+  return k}
+function PATCH_runKillerRaw(t,seed,floor,corr){
+  try{
+    const r=rng32(floorSeed(seed,floor)),pt=makePlayer(t),et=makeEnemy(floor,r),b=battle(pt,et,r,corr,true),d=b&&b.debug;if(!d)return'';
+    const allies=d.initialAllies||[];let main=null;for(const x of allies)if(!main||(+x.hp||0)*(+x.damage||0)>(+main.hp||0)*(+main.damage||0))main=x;if(!main)return'';
+    const ev=d.events||[],i=ev.findIndex(e=>e.type==='death'&&e.team==='Allies'&&e.card===main.name);if(i<0)return'';
+    const m=/^Defeated by (.+?)(?:'s Fate Reversal reflect)?(?: · .*)?$/.exec(String(ev[i].detail||''));
+    if(m&&!/^an ability or effect/.test(m[1]))return m[1];
+    for(let j=i;j>=0;j--){const e=ev[j];if((e.type==='turn'||e.type==='ability')&&e.team==='Enemies'&&e.card)return e.card}
+    for(let j=i;j>=0;j--){const e=ev[j];if(e.type==='turn'&&e.team==='Allies'){const mm=/^vs (.*?) \|/.exec(String(e.detail||''));if(mm)return mm[1]}}
+    return'';
+  }catch(_){return''}
+} // on: 40-run test moved median 3586 -> 3813 (real ~3850) and removed Ice Dragon/Frost Warden as top killers (real: 0 of 12).
 function FULL_onStall(actor,own,foes,r,ctx,events,turn,pt,et){
   if(!PATCH.feastWhileStunned||!actor||actor.dead||actor.hp<=0||actor.ability?.name!=='Treacherous Feast'||!FULL_enabled(actor,ctx))return;
   const snap=FULL_snapshot(pt,et);FEAST_procs++;

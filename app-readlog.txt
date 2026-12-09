@@ -4,7 +4,7 @@
 const RL_c=n=>{n=Number(n);if(!Number.isFinite(n))return'?';const a=Math.abs(n);if(a>=1e12)return(n/1e12).toFixed(2)+'T';if(a>=1e9)return(n/1e9).toFixed(2)+'B';if(a>=1e6)return(n/1e6).toFixed(a>=1e8?0:1)+'M';if(a>=1e3)return(n/1e3).toFixed(1)+'K';return String(Math.round(n))};
 const RL_short=(s,n)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1)+'…':s};
 const RL_esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const RL_norm=x=>x&&{name:x.name,team:x.team,hp:+x.hp||0,maxHp:Number(x.maxHp)||1,sh:+x.shieldHp||0,dead:!!x.dead,atk:+x.damage||0};
+const RL_norm=x=>x&&{name:x.name,team:x.team,hp:+x.hp||0,maxHp:Number(x.maxHp)||1,sh:+x.shieldHp||0,dead:!!x.dead,atk:+x.damage||0,rv:+x.rv||0};
 
 // --- Logging helpers (text only; battle maths untouched) ---
 // 1) Corrupted after-attack effects (e.g. Soul Harvester) get their own correctly named log line instead of being
@@ -64,6 +64,7 @@ function RL_parse(detail){
 }
 
 // Merge "X's current HP rose / max HP / ATK" lines into one line per card; repeated identical cards become "×N".
+function RL_grp(a){const m=new Map();for(const x of a)m.set(x,(m.get(x)||0)+1);return[...m].map(([x,n])=>n>1?x.replace(/^(.+?) took /,`$1 ×${n} took `):x)}
 function RL_compact(fx){
   const out=[];let entries=[];
   const flush=()=>{for(const en of entries){const parts=[];if(en.max)parts.push(`max HP ${en.max[0]} → ${en.max[1]}`);if(en.cur&&en.cur[0]!==en.cur[1]&&!(en.max&&en.max[0]===en.cur[0]&&en.max[1]===en.cur[1]))parts.push(`HP ${en.cur[0]} → ${en.cur[1]}`);if(en.atk)parts.push(`ATK ${en.atk[0]} → ${en.atk[1]}`);if(!parts.length)continue;out.push({key:en.name+': '+parts.join(', '),name:en.name,body:parts.join(', ')})}entries=[]};
@@ -119,10 +120,13 @@ function RL_build(d,run){
         for(const s of post){const b=pm.get(s.key);if(!b||b.team===e.team)continue;const lost=(b.hp+b.sh)-(s.hp+s.sh);if(lost>0.5||(s.dead&&!b.dead))hit.push({s,lost,died:s.dead&&!b.dead})}
         hit.sort((a,b)=>(b.s.name===tgt)-(a.s.name===tgt));
         let t;
-        if(!hit.length)t=`Attack: ${e.card} hit ${tgt} — no damage`;
+        if(!hit.length){const pe=pre.filter(x=>x.team!==e.team&&!x.dead),qe=post.filter(x=>x.team!==e.team&&!x.dead),bi=pe.findIndex(x=>x.name===tgt),ai=qe.findIndex(x=>x.name===tgt),b1=pe[bi],a1=qe[ai];
+          const revived=b1&&a1&&a1.rv>b1.rv,moved=bi>=0&&qe.length>1&&ai===qe.length-1&&ai>bi;
+          if(revived||moved){t=`Attack: ${e.card} hit ${tgt} — ${tgt} died and came back at full HP${moved?' (moved to the back of its team)':' (still in front)'}`;sayDead(tgt)}
+          else t=`Attack: ${e.card} hit ${tgt} — no damage`}
         else t=`Attack: ${e.card} hit `+hit.map(h=>{const b=pm.get(h.s.key),shLost=Math.max(0,(b?.sh||0)-(h.s.sh||0));return`${h.s.name} for ${RL_c(h.lost)}${shLost>0.5?` (${RL_c(shLost)} blocked by shield)`:''}${h.died?' — '+h.s.name+' died':''}`}).join(', ');
-        const back=[];for(const s of post){const b0=pm.get(s.key);if(!b0||b0.team!==e.team)continue;const lost=(b0.hp+b0.sh)-(s.hp+s.sh);if(lost>0.5)back.push(`${s.name} took ${RL_c(lost)} back${s.dead&&!b0.dead?' and died':''}`)}
-        if(back.length)t+=` · ${back.join(', ')}`;
+        const back=[];for(const s of post){const b0=pm.get(s.key);if(!b0||b0.team!==e.team)continue;const lost=(b0.hp+b0.sh)-(s.hp+s.sh);if(lost>0.5){back.push(`${s.name} took ${RL_c(lost)}${t.includes('came back at full HP')?'':' back'}${s.dead&&!b0.dead?' and died':''}`);if(s.dead&&!b0.dead)sayDead(s.name)}}
+        if(back.length)t+=t.includes('came back at full HP')?` · its explosion: ${RL_grp(back).join(', ')}`:` · ${back.join(', ')}`;
         hit.filter(h=>h.died).forEach(h=>{diedSaid.add(h.s.name);sayDead(h.s.name)});
         steps.push({cls:'atk',text:t});cur=post;
       }else if(e.type==='ability'){

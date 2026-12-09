@@ -5,7 +5,7 @@
 state.progress=null;
 
 const PROGRESS_WORKERS=8;
-const PROGRESS_WORKER_URL='./sim-worker.js?v=87';
+const PROGRESS_WORKER_URL='./sim-worker.js?v=90';
 const PROGRESS_YIELD_MS=32;
 const PROGRESS_sleep=()=>new Promise(resolve=>setTimeout(resolve,0));
 
@@ -72,7 +72,7 @@ async function PROGRESS_simulateFallback(t,enemyPool,seed){
       death=floor;
       debug=PROGRESS_replayFloor(t,seed,floor,enemyPool).debug;
       PROGRESS_updateDom();
-      return{seed,cleared,actions,changes,last,death,enemy:infiniteStats(floor),seconds:runSeconds({actions,changes}),debug};
+      return{seed,cleared,actions,changes,last,killer:(typeof PATCH_runKiller==='function'?PATCH_runKiller(t,seed,floor,state.corruptedAbility||''):''),death,enemy:infiniteStats(floor),seconds:runSeconds({actions,changes}),debug};
     }
     cleared=floor;
     if(Date.now()-lastYield>=PROGRESS_YIELD_MS){

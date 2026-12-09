@@ -13,7 +13,8 @@ dbgSnap=function(f){
   const s=VR_baseSnap(f);
   if(!s||!f)return s;
   let pic='';try{pic=img(f.card)||''}catch(_){}
-  return{...s,img:pic,flags:f.flags?{...f.flags}:null,desc:f.ability?.desc||f.card?.ability?.desc||''};
+  const rv=(f.revives||0)+(f._shadowRebirth?1:0)+(f._moonRevive?1:0)+(f._mammothRevive?1:0)+(f._decayUsed?1:0);
+  return{...s,img:pic,flags:f.flags?{...f.flags}:null,desc:f.ability?.desc||f.card?.ability?.desc||'',rv};
 };
 
 function VR_picByName(name){

@@ -55,7 +55,7 @@ function die(f,k,team,foes,r,ctx){
   if(!f||f.dead||f.hp>0)return false;FULL_CONTEXT=ctx;FULL_init(f);FULL_init(k);const deathEffectsEnabled=FULL_deathEnabled(f,ctx);
   if(deathEffectsEnabled){const n=f.ability.name;
     if(n==='Soul Reservoir'&&f.revives<2){f.revives++;if(r()<.60){f.hp=Math.max(1,Math.floor(f.max*.50));FULL_stun(k,1);FULL_queueRevive(f,team);return false}if(FULL_fab(f)){f.hp=Math.max(1,Math.floor(f.max*.20));FULL_queueRevive(f,team);return false}}
-    if(n==='Shadow Rebirth'&&!f._shadowRebirth){f._shadowRebirth=true;f.hp=f.max;if(k)FULL_effectDamage(f,k,f.max,r,ctx,true,{explosion:true});FULL_queueRevive(f,team);return false}
+    if(n==='Shadow Rebirth'&&!f._shadowRebirth){f._shadowRebirth=true;f.hp=f.max;if(k)FULL_effectDamage(f,k,f.max,r,ctx,true,{explosion:true});if(!PATCH.dreadLordStaysFront)FULL_queueRevive(f,team);return false}
     if(n==='Full Moon Transformation'&&!f._moonRevive){f._moonRevive=true;const q=FULL_fab(f)?.20:.15;buff(f,q);f.hp=f.max;if(FULL_fab(f))f._extraTurnAfterRevive=true;FULL_queueRevive(f,team);return false}
     if(n==='Age of Beasts'&&!f._mammothRevive){f._mammothRevive=true;f.hp=Math.max(1,Math.floor(f.max*(FULL_fab(f)?.50:.40)));FULL_queueRevive(f,team);return false}
     if(n==='Curse of Decay'&&!f._decayUsed){f._decayUsed=true;f.hp=1;FULL_addBlock(f,1);if(k)k._decayCurse={source:f};return false}
