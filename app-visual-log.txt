@@ -1,0 +1,287 @@
+
+// Visual battle replay (UI only). Adds a "Visual replay" view to the battle log window: cards laid out like the
+// game (enemy lineup on top, yours on the bottom, your front card on the left facing the enemy's) and animated step by step
+// from the snapshots the engine already records. Does not change any battle maths.
+
+const VR_c=n=>{n=Number(n);if(!Number.isFinite(n))return'?';const a=Math.abs(n);if(a>=1e12)return(n/1e12).toFixed(2)+'T';if(a>=1e9)return(n/1e9).toFixed(2)+'B';if(a>=1e6)return(n/1e6).toFixed(a>=1e8?0:1)+'M';if(a>=1e3)return(n/1e3).toFixed(1)+'K';return String(Math.round(n))};
+const VR_esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const VR_short=(s,n)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1)+'…':s};
+
+// Snapshots get the card art, borders and ability text so the replay can draw real cards.
+const VR_baseSnap=dbgSnap;
+dbgSnap=function(f){
+  const s=VR_baseSnap(f);
+  if(!s||!f)return s;
+  let pic='';try{pic=img(f.card)||''}catch(_){}
+  return{...s,img:pic,flags:f.flags?{...f.flags}:null,desc:f.ability?.desc||f.card?.ability?.desc||''};
+};
+
+function VR_picByName(name){
+  try{
+    const ids=(window.CARDBORN_IMAGE_IDS||{})[name]||[],map=window.CARDBORN_THUMBNAILS||{};
+    for(const id of ids)if(map[id])return map[id];
+  }catch(_){}
+  return'';
+}
+
+// Give every card a stable key: team + name + how many cards of that name came before it on the same team.
+function VR_keyed(list){
+  const seen={};
+  return(list||[]).filter(Boolean).map(s=>{const k=s.team+'|'+s.name;seen[k]=(seen[k]||0)+1;return{...s,key:k+'#'+seen[k]}});
+}
+
+function VR_frames(d){
+  const ev=d?.events||[],frames=[];
+  const initial=VR_keyed([...(d?.initialAllies||[]),...(d?.initialEnemies||[])]);
+  const fin=VR_keyed([...(d?.finalAllies||[]),...(d?.finalEnemies||[])]);
+  frames.push({state:initial,ev:null,turn:0,caption:'Battle start'});
+  const vrFirst=[d?.initialAllies?.[0]?.name,d?.initialEnemies?.[0]?.name].some(n=>/^Void Reaver/.test(String(n||'')));
+  let prev=initial;
+  for(let i=0;i<ev.length;i++){
+    const e=ev[i];
+    // Attacks are logged just before the hit lands, so their result is the next recorded snapshot.
+    let st;
+    if(e.type==='turn'){
+      if(e.postHit)st=VR_keyed(e.postHit);
+      else{let j=i+1;while(j<ev.length&&!ev[j].hpStates)j++;st=j<ev.length?VR_keyed(ev[j].hpStates):(fin.length?fin:prev)}
+    }else st=e.hpStates?VR_keyed(e.hpStates):prev;
+    // In the game, start-of-battle stat buffs (e.g. Cursed Forge) aren't animated: cards just begin with those stats.
+    // Fold them into the opening board unless Void Reaver leads a team (the game shows that one).
+    if(e.turn===0&&e.type==='ability'&&!vrFirst&&frames.length===1){
+      const pm=new Map(prev.map(x=>[x.key,x]));
+      const hurt=st.some(x=>{const b0=pm.get(x.key);return b0&&((x.hp+x.shieldHp)<(b0.hp+b0.shieldHp)-0.5||(x.dead&&!b0.dead))});
+      if(!hurt){frames[0].state=st;prev=st;continue}
+    }
+    frames.push({state:st,ev:e,turn:e.turn});
+    prev=st;
+  }
+  if(fin.length)frames.push({state:fin,ev:null,turn:frames[frames.length-1].turn,caption:fin.some(x=>x.team==='Allies'&&!x.dead)?'Your team survived this battle.':'Your whole team died.',end:true});
+  return frames;
+}
+
+function VR_caption(fr,prevState){
+  if(fr.caption)return fr.caption;
+  const e=fr.ev;if(!e)return'';
+  const who=e.team==='Allies'?'You':'Enemy';
+  if(e.type==='turn'){
+    const m=String(e.detail||'').match(/^vs (.*?) \|/);const tgt=m?m[1]:'?';
+    const before=new Map((prevState||[]).map(s=>[s.key,s]));
+    const hits=fr.state.filter(s=>{const b=before.get(s.key);return b&&s.hp+s.shieldHp<b.hp+b.shieldHp}).map(s=>{const b=before.get(s.key);return`${s.name} −${VR_c(b.hp+b.shieldHp-s.hp-s.shieldHp)}`});
+    return`${who}: ${e.card} attacks ${tgt}${hits.length?' — '+hits.join(', '):''}`;
+  }
+  if(e.type==='stall')return`${who}: ${e.card} — ${VR_short(e.detail,120)}`;
+  if(e.type==='death')return`☠ ${e.card} — ${VR_short(e.detail,160)}`;
+  try{const p=RL_parse(e.detail),fx=RL_compact(p.fx);if(fx.length)return`${e.card==='Battle Start'?RL_startName(p.name):e.card+' · '+p.name}: ${VR_short(fx.join('; '),220)}`}catch(_){}
+  return`${e.card}: ${VR_short(e.detail,220)}`;
+}
+
+const VR_BORDER_COLORS={shiny:'#9fd8ff',awakened:'#b77cff',fabled:'#f3c64b',corrupted:'#e0414f',void:'#5b2a86'};
+function VR_frame(flags){
+  const on=['shiny','awakened','fabled','corrupted','void'].filter(k=>flags&&flags[k]);
+  if(!on.length)return{bg:'#6d7784',tags:''};
+  const cols=on.map(k=>VR_BORDER_COLORS[k]);
+  return{bg:cols.length>1?`linear-gradient(135deg,${cols.join(',')})`:cols[0],tags:on.map(k=>k[0].toUpperCase()).join('')};
+}
+
+function VR_front(state,team){return state.find(s=>s.team===team&&!s.dead)||null}
+
+function VR_bigCard(s,prevS,side){
+  if(!s)return`<div class="vr-big empty"></div>`;
+  const fr=VR_frame(s.flags),pic=s.img||VR_picByName(s.name);
+  const pct=s.dead?0:Math.max(0,Math.min(100,s.hp/Math.max(1,s.maxHp)*100));
+  const ppct=prevS?(prevS.dead?0:Math.max(0,Math.min(100,prevS.hp/Math.max(1,prevS.maxHp)*100))):pct;
+  const sh=s.shieldHp>0?Math.min(100,s.shieldHp/Math.max(1,s.maxHp)*100):0;
+  const status=[s.frozen>0?`<span title="Frozen">❄ ${s.frozen}</span>`:'',s.skip>0?`<span title="Stunned">💫 ${s.skip}</span>`:'',s.shieldHp>0?`<span title="Shield">🛡 ${VR_c(s.shieldHp)}</span>`:'',s.silenced?`<span title="Silenced">🔇</span>`:''].join('');
+  return`<div class="vr-big ${side}${s.dead?' dead':''}${s.frozen>0?' frozen':''}" data-key="${VR_esc(s.key)}" style="--frame:${fr.bg}">
+    <div class="vr-inner">
+      <div class="vr-name">${VR_esc(s.name)}${fr.tags?`<em>${fr.tags}</em>`:''}</div>
+      <div class="vr-art">${pic?`<img src="${VR_esc(pic)}" alt="" loading="lazy">`:''}<div class="vr-status">${status}</div></div>
+      <div class="vr-ab"><b>${VR_esc(s.ability||'')}</b><span>${VR_esc(VR_short(s.desc,150))}</span></div>
+      <div class="vr-atk">⚔ ${VR_c(s.damage)}</div>
+    </div>
+    <div class="vr-hp"><u style="width:${ppct}%" data-to="${pct}"></u>${sh?`<s style="width:${sh}%"></s>`:''}<span>${s.dead?'DEFEATED':VR_c(s.hp)+' / '+VR_c(s.maxHp)}</span></div>
+  </div>`;
+}
+
+function VR_bench(state,team,front){
+  return state.filter(s=>s.team===team).map(s=>{
+    const fr=VR_frame(s.flags),pic=s.img||VR_picByName(s.name),pct=s.dead?0:Math.max(0,Math.min(100,s.hp/Math.max(1,s.maxHp)*100));
+    return`<div class="vr-mini${s.dead?' dead':''}${front&&s.key===front.key?' active':''}" data-key="${VR_esc(s.key)}" style="--frame:${fr.bg}" title="${VR_esc(s.name)} — ${s.dead?'defeated':VR_c(s.hp)+' / '+VR_c(s.maxHp)+' HP, '+VR_c(s.damage)+' ATK'}">
+      <div class="vr-mini-in">${pic?`<img src="${VR_esc(pic)}" alt="" loading="lazy">`:`<b>${VR_esc(VR_short(s.name,12))}</b>`}${s.dead?'<i>☠</i>':''}${s.frozen>0?'<i class="fz">❄</i>':''}${s.skip>0?'<i class="st">💫</i>':''}</div>
+      <u><em style="width:${pct}%"></em></u>
+    </div>`;
+  }).join('');
+}
+
+function VR_install(dlg,d){
+  const scroll=dlg.querySelector('.dbg-scroll'),actions=dlg.querySelector('.dbg-actions');
+  if(!scroll||!actions||dlg.querySelector('.vr-wrap'))return;
+  const frames=VR_frames(d);if(frames.length<2)return;
+  const wrap=document.createElement('div');wrap.className='vr-wrap';wrap.style.display='none';
+  wrap.innerHTML=`<div class="vr-stage">
+      <div class="vr-bench foe" data-bench="foe"></div>
+      <div class="vr-arena"><div class="vr-slot you" data-big="you"></div><div class="vr-mid"><div class="vr-turn" data-turn></div><div class="vr-cap" data-cap></div></div><div class="vr-slot foe" data-big="foe"></div></div>
+      <div class="vr-bench you" data-bench="you"></div>
+    </div>
+    <div class="vr-controls">
+      <button data-a="first" title="Start">⏮</button><button data-a="back" title="Step back">◀</button><button data-a="play" class="vr-play" title="Play / pause">▶</button><button data-a="fwd" title="Step forward">▶❘</button><button data-a="last" title="End">⏭</button>
+      <button data-a="prevTurn" title="Previous turn">« Turn</button><button data-a="nextTurn" title="Next turn">Turn »</button><button data-a="nextDeath" title="Jump to the next death">Next death ☠</button>
+      <label>Speed <select data-speed><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+      <input type="range" min="0" max="${frames.length-1}" value="0" data-scrub>
+    </div>
+    <div class="vr-log" data-log></div>`;
+  scroll.prepend(wrap);
+  const $=s=>wrap.querySelector(s);
+  let idx=0,timer=null,speed=1;const shown={};
+  const draw=(animate)=>{
+    const fr=frames[idx],prev=frames[Math.max(0,idx-1)].state,prevMap=new Map(prev.map(s=>[s.key,s]));
+    // A front card that dies this step stays in the big slot (greyed) so the death is visible; its replacement slides in next step.
+    const pickFront=team=>{
+      if(animate){const pf=VR_front(prev,team);if(pf){const now=fr.state.find(s=>s.key===pf.key);if(now&&now.dead)return now}}
+      return VR_front(fr.state,team)||fr.state.filter(s=>s.team===team).slice(-1)[0];
+    };
+    const fFoe=pickFront('Enemies'),fYou=pickFront('Allies');
+    $('[data-bench="foe"]').innerHTML=VR_bench(fr.state.filter(s=>s.team!=='Allies').map(s=>({...s,team:'Enemies'})),'Enemies',fFoe&&{key:fFoe.key});
+    $('[data-bench="you"]').innerHTML=VR_bench(fr.state,'Allies',fYou);
+    $('[data-big="foe"]').innerHTML=VR_bigCard(fFoe,animate&&fFoe?prevMap.get(fFoe.key):null,'foe');
+    $('[data-big="you"]').innerHTML=VR_bigCard(fYou,animate&&fYou?prevMap.get(fYou.key):null,'you');
+    for(const[side,f]of[['foe',fFoe],['you',fYou]]){const el=$(`[data-big="${side}"] .vr-big`);if(animate&&el&&f&&shown[side]&&shown[side]!==f.key)el.classList.add('enter-'+side);shown[side]=f?.key}
+    $('[data-turn]').textContent=`${fr.turn?'Turn '+fr.turn:'Battle start'} · step ${idx}/${frames.length-1}`;
+    const cap=VR_caption(fr,prev);$('[data-cap]').textContent=cap;
+    $('[data-scrub]').value=idx;
+    // caption history (last 6 steps)
+    const lo=Math.max(1,idx-5),rows=[];for(let i=lo;i<=idx;i++){const f=frames[i],e=f.ev;rows.push(`<div class="${i===idx?'cur ':''}${e?.team==='Allies'?'you':e?'foe':'sys'}"><b>${f.turn?'T'+f.turn:'·'}</b> ${VR_esc(VR_caption(f,frames[i-1].state))}</div>`)}
+    $('[data-log]').innerHTML=rows.join('');
+    requestAnimationFrame(()=>wrap.querySelectorAll('.vr-hp u[data-to]').forEach(u=>{u.style.width=u.dataset.to+'%'}));
+    if(!animate)return;
+    // animations: attacker lunge, ability glow, damage / heal numbers, shakes
+    const e=fr.ev,big=k=>wrap.querySelector(`.vr-big[data-key="${CSS.escape(k)}"]`)||wrap.querySelector(`.vr-mini[data-key="${CSS.escape(k)}"]`);
+    if(e&&(e.type==='turn'||e.type==='ability'||e.type==='stall')){
+      const actor=fr.state.find(s=>s.name===e.card&&s.team===e.team)||prev.find(s=>s.name===e.card&&s.team===e.team);
+      const el=actor&&big(actor.key);
+      if(el)el.classList.add(e.type==='turn'?(e.team==='Allies'?'lunge-r':'lunge-l'):'glow');
+    }
+    for(const s of fr.state){
+      const b=prevMap.get(s.key);if(!b)continue;
+      const el=big(s.key);if(!el)continue;
+      const dHp=s.hp-b.hp,dSh=s.shieldHp-b.shieldHp,dAtk=s.damage-b.damage;
+      const pops=[];
+      if(s.dead&&!b.dead)pops.push(['dead','DEFEATED']);
+      else if(dHp<-0.5)pops.push(['dmg','−'+VR_c(-dHp)]);
+      else if(dHp>0.5)pops.push(['heal','+'+VR_c(dHp)+' HP']);
+      if(dSh<-0.5&&!(s.dead&&!b.dead))pops.push(['sh','🛡 −'+VR_c(-dSh)]);else if(dSh>0.5)pops.push(['sh','🛡 +'+VR_c(dSh)]);
+      if(Math.abs(dAtk)>0.5&&!s.dead)pops.push([dAtk>0?'atk':'dmg',(dAtk>0?'⚔ +':'⚔ −')+VR_c(Math.abs(dAtk))]);
+      if(s.frozen>0&&!(b.frozen>0))pops.push(['fz','❄ Frozen']);
+      if(s.skip>0&&!(b.skip>0))pops.push(['st','💫 Stunned']);
+      if(!b.dead&&s.dead===false&&b.hp<=0&&s.hp>0)pops.push(['heal','REVIVED']);
+      if(dHp<-0.5||(s.dead&&!b.dead))el.classList.add('shake');
+      if(el.classList.contains('vr-mini'))pops.splice(1);
+      pops.forEach(([cls,txt],n)=>{const p=document.createElement('div');p.className='vr-pop '+cls;p.textContent=txt;p.style.animationDelay=(n*120)+'ms';p.style.top=(el.classList.contains('vr-mini')?-6:38+n*12)+'%';el.appendChild(p);setTimeout(()=>p.remove(),1700)});
+    }
+  };
+  const stop=()=>{if(timer){clearTimeout(timer);timer=null}$('.vr-play').textContent='▶'};
+  const step=()=>{if(!dlg.isConnected||!dlg.open||wrap.style.display==='none'){stop();return}if(idx>=frames.length-1){stop();return}idx++;draw(true);const e=frames[idx].ev;const base=e?.type==='turn'?1100:e?.type==='death'?1000:800;timer=setTimeout(step,base/speed)};
+  const go=(i,anim)=>{stop();idx=Math.max(0,Math.min(frames.length-1,i));draw(anim)};
+  wrap.querySelector('.vr-controls').addEventListener('click',ev=>{
+    const a=ev.target.closest('button')?.dataset.a;if(!a)return;
+    if(a==='play'){if(timer)stop();else{if(idx>=frames.length-1)idx=0,draw(false);$('.vr-play').textContent='⏸';timer=setTimeout(step,150)}}
+    else if(a==='first')go(0,false);else if(a==='last')go(frames.length-1,false);
+    else if(a==='back')go(idx-1,false);else if(a==='fwd')go(idx+1,true);
+    else if(a==='nextTurn'){let i=idx+1;const t=frames[idx].turn;while(i<frames.length-1&&frames[i].turn===t)i++;go(i,true)}
+    else if(a==='prevTurn'){let i=idx-1;const t=frames[idx].turn;while(i>0&&frames[i].turn===t)i--;const t2=frames[i].turn;while(i>0&&frames[i-1].turn===t2)i--;go(i,false)}
+    else if(a==='nextDeath'){let i=idx+1;for(;i<frames.length;i++){const m=new Map(frames[i-1].state.map(s=>[s.key,s]));if(frames[i].state.some(s=>s.dead&&m.get(s.key)&&!m.get(s.key).dead))break}go(Math.min(i,frames.length-1),true)}
+  });
+  $('[data-speed]').onchange=ev=>{speed=Number(ev.target.value)||1};
+  $('[data-scrub]').oninput=ev=>go(Number(ev.target.value),false);
+  draw(false);
+  // View toggle: hides the other views while the replay is open and restores them afterwards.
+  const btn=document.createElement('button');btn.textContent='Show visual replay';let on=false,saved=[];
+  btn.onclick=()=>{
+    on=!on;
+    if(on){saved=[...scroll.children].filter(c=>c!==wrap).map(c=>[c,c.style.display]);saved.forEach(([c])=>{c.style.display='none'});wrap.style.display='';[...actions.querySelectorAll('button')].forEach(b=>{if(b!==btn&&/Show (detailed view|readable log)/.test(b.textContent))b.disabled=true});btn.textContent='Back to text log';scroll.scrollTop=0}
+    else{stop();wrap.style.display='none';saved.forEach(([c,v])=>{c.style.display=v});[...actions.querySelectorAll('button')].forEach(b=>{b.disabled=false});btn.textContent='Show visual replay'}
+  };
+  actions.prepend(btn);
+}
+
+const VR_baseShow=showRunDebug;
+showRunDebug=function(teamIndex,runIndex){
+  const r=VR_baseShow(teamIndex,runIndex);
+  try{
+    const dialogs=[...document.querySelectorAll('dialog.battle-debug')],dlg=dialogs[dialogs.length-1];
+    const run=state.teams[teamIndex]?.result?.runs?.[runIndex];
+    if(dlg&&run?.debug)VR_install(dlg,run.debug);
+  }catch(err){console.warn('Visual replay failed',err)}
+  return r;
+};
+
+if(typeof document!=='undefined'){
+  const VR_style=document.createElement('style');
+  VR_style.textContent=`
+.vr-wrap{padding:4px 2px 20px;color:#e6edf3}
+.vr-stage{position:relative;border-radius:14px;padding:14px 10px;background:radial-gradient(ellipse at 50% 55%,#3a1418 0%,#1d0d10 45%,#0b0d12 100%);border:1px solid #2b2228;overflow:hidden}
+.vr-bench{display:flex;justify-content:center;gap:10px;min-height:76px}
+.vr-mini{position:relative;width:56px;transition:transform .25s}
+.vr-mini-in{position:relative;width:56px;height:70px;border-radius:7px;padding:2px;background:var(--frame);overflow:hidden}
+.vr-mini-in img{width:100%;height:100%;object-fit:cover;border-radius:5px;display:block;background:#111}
+.vr-mini-in b{display:flex;align-items:center;justify-content:center;height:100%;font-size:9px;text-align:center;background:#16202a;border-radius:5px}
+.vr-mini-in i{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:24px}
+.vr-mini-in i.fz,.vr-mini-in i.st{inset:auto 2px 2px auto;font-size:14px}
+.vr-mini u{display:block;height:4px;margin-top:3px;border-radius:9px;background:#2a1a1e;overflow:hidden}
+.vr-mini u em{display:block;height:100%;background:#3fd06a}
+.vr-mini.dead{filter:grayscale(1) brightness(.45)}
+.vr-mini.active{transform:translateY(-3px)}.vr-mini.active .vr-mini-in{box-shadow:0 0 0 2px #fff,0 0 12px rgba(255,255,255,.5)}
+.vr-arena{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr) minmax(0,210px);gap:14px;align-items:center;margin:14px 0}
+.vr-slot{min-width:0}
+.vr-mid{text-align:center;min-width:0}
+.vr-turn{font-size:12px;letter-spacing:.06em;color:#c9a7ad;text-transform:uppercase;margin-bottom:8px}
+.vr-cap{font-size:15px;font-weight:600;line-height:1.4;color:#fff;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 12px;min-height:64px}
+.vr-big{position:relative;width:100%;max-width:210px;margin:0 auto}
+.vr-inner{border-radius:12px;padding:4px;background:var(--frame);box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.vr-inner>*{background:#14100f}
+.vr-name{display:flex;justify-content:space-between;gap:6px;font-weight:800;font-size:13px;padding:5px 7px;border-radius:9px 9px 0 0;line-height:1.15}
+.vr-name em{font-style:normal;font-size:10px;color:#f3d27a;letter-spacing:.05em}
+.vr-art{position:relative;aspect-ratio:1/1;overflow:hidden}
+.vr-art img{width:100%;height:100%;object-fit:cover;display:block}
+.vr-status{position:absolute;left:4px;bottom:4px;display:flex;flex-wrap:wrap;gap:4px}
+.vr-status span{background:rgba(0,0,0,.7);border-radius:6px;padding:1px 6px;font-size:11px}
+.vr-ab{padding:5px 7px;min-height:58px}
+.vr-ab b{display:block;font-size:12px}.vr-ab span{display:block;font-size:10px;line-height:1.3;color:#cfc6c0}
+.vr-atk{text-align:center;font-weight:800;font-size:14px;padding:3px 0 5px;border-radius:0 0 9px 9px}
+.vr-hp{position:relative;height:16px;margin-top:6px;background:#3a0f14;border-radius:4px;overflow:hidden}
+.vr-hp u{position:absolute;left:0;top:0;bottom:0;background:#29d14f;transition:width .55s ease}
+.vr-hp s{position:absolute;left:0;top:0;height:5px;background:#7fe3ff;text-decoration:none}
+.vr-hp span{position:relative;display:block;text-align:center;font-size:11px;font-weight:700;line-height:16px;text-shadow:0 1px 2px #000}
+.vr-big.dead .vr-inner{filter:grayscale(1) brightness(.5)}
+.vr-big.frozen .vr-art::after{content:'';position:absolute;inset:0;background:linear-gradient(160deg,rgba(150,215,255,.45),rgba(60,140,220,.25));box-shadow:inset 0 0 25px rgba(190,235,255,.9)}
+.vr-big.empty{height:300px}
+.vr-pop{position:absolute;left:50%;transform:translateX(-50%);font-weight:900;font-size:20px;white-space:nowrap;pointer-events:none;text-shadow:0 2px 4px #000,0 0 2px #000;animation:vr-pop 1.5s ease-out forwards;z-index:5}
+.vr-mini .vr-pop{font-size:11px}.vr-mini .vr-pop.dead{font-size:11px}
+.vr-big.enter-foe{animation:vr-enter-foe .45s ease}.vr-big.enter-you{animation:vr-enter-you .45s ease}
+@keyframes vr-enter-foe{0%{opacity:0;transform:translateX(60px)}100%{opacity:1;transform:none}}
+@keyframes vr-enter-you{0%{opacity:0;transform:translateX(-60px)}100%{opacity:1;transform:none}}
+.vr-pop.dmg{color:#ff5d6c}.vr-pop.heal{color:#5dff8f}.vr-pop.sh{color:#8fe6ff}.vr-pop.atk{color:#ffd35d}.vr-pop.fz{color:#bfe9ff}.vr-pop.st{color:#ffe27a}.vr-pop.dead{color:#fff;font-size:22px}
+@keyframes vr-pop{0%{opacity:0;transform:translate(-50%,10px) scale(.7)}15%{opacity:1;transform:translate(-50%,0) scale(1.1)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-34px) scale(1)}}
+.vr-big.lunge-l{animation:vr-lunge-l .55s ease}.vr-big.lunge-r{animation:vr-lunge-r .55s ease}
+@keyframes vr-lunge-l{0%,100%{transform:none}40%{transform:translateX(-46px) rotate(-3deg)}}
+@keyframes vr-lunge-r{0%,100%{transform:none}40%{transform:translateX(46px) rotate(3deg)}}
+.vr-big.shake .vr-inner,.vr-mini.shake .vr-mini-in{animation:vr-shake .45s ease .2s}
+@keyframes vr-shake{0%,100%{transform:none}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+.vr-big.glow .vr-inner,.vr-mini.glow .vr-mini-in{animation:vr-glow .9s ease}
+@keyframes vr-glow{0%,100%{box-shadow:0 6px 20px rgba(0,0,0,.5)}40%{box-shadow:0 0 26px 6px rgba(255,214,90,.85)}}
+.vr-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0}
+.vr-controls button{background:#1b2530;color:#e6edf3;border:1px solid #2f3e4d;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer}
+.vr-controls button:hover{background:#243241}
+.vr-controls .vr-play{min-width:44px;font-weight:800}
+.vr-controls label{font-size:12px;color:#9fb0c0;display:flex;gap:5px;align-items:center}
+.vr-controls select{background:#1b2530;color:#e6edf3;border:1px solid #2f3e4d;border-radius:6px;padding:3px}
+.vr-controls input[type=range]{flex:1 1 160px;min-width:120px}
+.vr-log{font-size:12.5px;line-height:1.4;border:1px solid #243242;border-radius:10px;background:#0c131a;padding:8px 10px}
+.vr-log div{padding:3px 0;color:#9fb0c0;border-left:3px solid transparent;padding-left:7px}
+.vr-log div.you{border-left-color:#4fb59b}.vr-log div.foe{border-left-color:#d4687a}.vr-log div.sys{border-left-color:#6e7d8f}
+.vr-log div.cur{color:#fff;font-weight:600;background:rgba(255,255,255,.04)}
+.vr-log b{color:#c9d4de;margin-right:4px}
+@media(max-width:760px){.vr-arena{grid-template-columns:1fr 1fr;}.vr-mid{grid-column:1/-1;grid-row:1}.vr-mini,.vr-mini-in{width:44px}.vr-mini-in{height:56px}.vr-ab{display:none}}
+`;
+  document.head.appendChild(VR_style);
+}

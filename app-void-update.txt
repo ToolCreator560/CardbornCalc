@@ -222,7 +222,7 @@ die=function(f,k,team,foes,r,ctx){
   if(!result||!first||!enabled)return result;
   if(name==='Bloomburst')for(const ally of FULL_alive(team)){buffHp(ally,FULL_fab(f)?.25:.15);ally.atk=Math.floor(ally.atk*(FULL_fab(f)?1.18:1.10))}
   if(name==='Overdrive Ejection'){
-    const pool=CARDS.filter(c=>c.weatherLock==='GnomeRaid'&&!c.isSecret),summons=[];
+    const pool=CARDS.filter(c=>c.weatherLock==='GnomeRaid'&&!c.isSecret&&c.name!==f.card.name),summons=[]; // only the other Gnome Raid cards (player report)
     for(let i=0;i<(FULL_fab(f)?2:1)&&pool.length;i++){
       const selected=pick(r,pool);pool.splice(pool.indexOf(selected),1);
       const summon=fighter(selected,{...f.flags},f.side,0);FULL_init(summon);if(FULL_fab(f))buff(summon,.25);summons.push(summon);

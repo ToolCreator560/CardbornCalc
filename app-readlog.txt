@@ -6,53 +6,178 @@ const RL_short=(s,n)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.lengt
 const RL_esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const RL_norm=x=>x&&{name:x.name,team:x.team,hp:+x.hp||0,maxHp:Number(x.maxHp)||1,sh:+x.shieldHp||0,dead:!!x.dead,atk:+x.damage||0};
 
+// --- Logging helpers (text only; battle maths untouched) ---
+// 1) Corrupted after-attack effects (e.g. Soul Harvester) get their own correctly named log line instead of being
+//    merged into the card's own ability line. 2) Each attack event remembers the board right after the hit lands.
+const RL_baseCorrPost=corrPost;
+corrPost=function(f,t,dealt,killed){
+  const b=f?{atk:f.atk,sh:f.shieldHp||0,hp:f.hp,max:f.max}:null,tb=t?{atk:t.atk,max:t.max,hp:t.hp}:null;
+  const res=RL_baseCorrPost(f,t,dealt,killed);
+  try{
+    if(f&&b&&f.flags?.corrupted){
+      const n={id:(typeof CORRUPTED_selected==='function'?CORRUPTED_selected(f.corr):f.corr)||'',dAtk:f.atk-b.atk,dSh:(f.shieldHp||0)-b.sh,dHp:f.hp-b.hp,dMax:f.max-b.max,atkFrom:b.atk,atkTo:f.atk,killed:!!killed,t,tAtk:tb&&t?t.atk-tb.atk:0,tMax:tb&&t?t.max-tb.max:0};
+      f._rlCorr=(n.dAtk||n.dSh||n.dHp||n.dMax||n.tAtk||n.tMax)?n:null;
+    }
+  }catch(_){}
+  return res;
+};
+const RL_baseLogAbility=FULL_logAbility;
+FULL_logAbility=function(events,turn,f,phase,before,pt,et,extra=[]){
+  if(events&&phase==='After attack'&&Array.isArray(before)){
+    try{
+      for(let i=events.length-1;i>=0;i--){const e=events[i];if(e.turn!==turn)break;if(e.type==='turn'){if(!e.postHit)e.postHit=before.map(x=>x&&x.s).filter(Boolean);break}}
+      const n=f&&f._rlCorr;
+      if(n){
+        f._rlCorr=null;
+        const meta=(window.CARDBORN_CORRUPTED_ABILITIES||[]).find(a=>a.id===n.id),nm=meta?.name||n.id||'Corrupted ability',who=f.card?.name||'Card',tn=n.t?.card?.name||'the target';
+        const bits=[];
+        if(n.dHp>0)bits.push(`healed ${who} for ${RL_c(n.dHp)}`);
+        if(n.dAtk)bits.push(`${n.dAtk>0?'increased':'reduced'} ${who}'s ATK by ${RL_c(Math.abs(n.dAtk))} (${RL_c(n.atkFrom)} → ${RL_c(n.atkTo)})`);
+        if(n.dSh>0)bits.push(`gave ${who} a ${RL_c(n.dSh)} shield`);
+        if(n.tAtk<0)bits.push(`reduced ${tn}'s ATK by ${RL_c(-n.tAtk)}`);
+        if(n.tMax<0)bits.push(`reduced ${tn}'s max HP by ${RL_c(-n.tMax)}`);
+        if(bits.length){
+          if(n.killed&&(n.dAtk>0||n.dSh>0))bits.unshift('kill bonus');
+          const states=before.map(x=>{if(!x||!x.s)return null;if(x.ref===f)return{...x.s,hp:x.s.hp+n.dHp,maxHp:x.s.maxHp+n.dMax,damage:x.s.damage+n.dAtk,shieldHp:(x.s.shieldHp||0)+n.dSh};if(n.t&&x.ref===n.t)return{...x.s,damage:x.s.damage+n.tAtk,maxHp:x.s.maxHp+n.tMax};return x.s}).filter(Boolean);
+          events.push({turn,type:'ability',team:FULL_teamName(f),card:who,corrupted:true,detail:`${nm} (Corrupted) — ${bits.join('; ')}`,hpStates:states});
+          const adj=before.map(x=>{if(!x||!x.s)return x;if(x.ref===f)return{ref:x.ref,s:{...x.s,hp:x.s.hp+n.dHp,maxHp:x.s.maxHp+n.dMax,damage:x.s.damage+n.dAtk,shieldHp:(x.s.shieldHp||0)+n.dSh}};if(n.t&&x.ref===n.t)return{ref:x.ref,s:{...x.s,damage:x.s.damage+n.tAtk,maxHp:x.s.maxHp+n.tMax}};return x});
+          return RL_baseLogAbility(events,turn,f,phase,adj,pt,et,extra.filter(x=>!/enemy defeated/i.test(x)));
+        }
+      }
+    }catch(_){}
+  }
+  return RL_baseLogAbility(events,turn,f,phase,before,pt,et,extra);
+};
+
+// Keys keep duplicate cards apart: team + name + how many of that name came before on the same team.
+function RL_keyed(list){const seen={};return(list||[]).filter(Boolean).map(x=>{const n=RL_norm(x);const k=n.team+'|'+n.name;seen[k]=(seen[k]||0)+1;n.key=k+'#'+seen[k];return n})}
+// Split "Name — a; b; c" (or "Name · phase · a · b") into a name and a list of effects.
+function RL_parse(detail){
+  const s=String(detail||'').trim();let name='',fx=[];
+  const i=s.indexOf(' — ');
+  if(i>=0){name=s.slice(0,i);fx=s.slice(i+3).split(/;\s+/)}
+  else{const p=s.split(' · ');name=p[0];fx=p.slice(2).length?p.slice(2):p.slice(1)}
+  fx=fx.map(x=>x.trim()).filter(Boolean);
+  const onKill=fx.some(x=>/triggered after defeating an enemy|enemy defeated/i.test(x));
+  fx=fx.filter(x=>!/^(triggered after defeating an enemy|enemy defeated)$/i.test(x)).map(x=>x.replace(/^triggered after defeating an enemy;?\s*/i,''));
+  return{name,fx,onKill};
+}
+
+// Merge "X's current HP rose / max HP / ATK" lines into one line per card; repeated identical cards become "×N".
+function RL_compact(fx){
+  const out=[];let entries=[];
+  const flush=()=>{for(const en of entries){const parts=[];if(en.max)parts.push(`max HP ${en.max[0]} → ${en.max[1]}`);if(en.cur&&en.cur[0]!==en.cur[1]&&!(en.max&&en.max[0]===en.cur[0]&&en.max[1]===en.cur[1]))parts.push(`HP ${en.cur[0]} → ${en.cur[1]}`);if(en.atk)parts.push(`ATK ${en.atk[0]} → ${en.atk[1]}`);if(!parts.length)continue;out.push({key:en.name+': '+parts.join(', '),name:en.name,body:parts.join(', ')})}entries=[]};
+  const put=(name,field,v)=>{let en=null;for(let k=entries.length-1;k>=0;k--){if(entries[k].name===name){en=entries[k];break}}if(!en||en[field]){en={name};entries.push(en)}en[field]=v};
+  for(const x of fx){
+    let m;
+    if((m=x.match(/^(.+?)'s current HP (?:rose|fell|dropped) (\S+) → (\S+)$/)))put(m[1],'cur',[m[2],m[3]]);
+    else if((m=x.match(/^(?:increased|reduced|decreased) (.+?)'s max HP by \S+ \((\S+) → (\S+)\)$/)))put(m[1],'max',[m[2],m[3]]);
+    else if((m=x.match(/^(?:increased|reduced|decreased) (.+?)'s ATK by \S+ \((\S+) → (\S+)\)$/)))put(m[1],'atk',[m[2],m[3]]);
+    else{flush();out.push({key:x,text:x})}
+  }
+  flush();
+  const res=[];
+  for(const o of out){const last=res[res.length-1];if(last&&o.name&&last.key===o.key){last.n++;continue}res.push({...o,n:1})}
+  return res.map(o=>o.name?`${o.name}${o.n>1?' ×'+o.n:''}: ${o.body}`:o.text);
+}
+
+// "Cursed Forge + Soul Harvester" -> "Cursed Forge": corrupted abilities only belong here if they trigger at battle start.
+function RL_startName(name){
+  const corr=window.CARDBORN_CORRUPTED_ABILITIES||[];
+  const parts=String(name||'').split(' + ').filter(n=>{const c=corr.find(a=>a.name===n);return!c||c.trigger==='StartOfBattle'});
+  return parts.join(' + ')||'Battle start effects';
+}
+
 function RL_build(d,run){
   const ev=d?.events||[],groups=[];
-  for(const e of ev){let g=groups[groups.length-1];if(!g||g.turn!==e.turn){g={turn:e.turn,events:[]};groups.push(g)}g.events.push(e)}
-  const initial=[...(d?.initialAllies||[]),...(d?.initialEnemies||[])].map(RL_norm);
-  const fin=[...(d?.finalAllies||[]),...(d?.finalEnemies||[])].map(RL_norm);
+  ev.forEach((e,i)=>{let g=groups[groups.length-1];if(!g||g.turn!==e.turn){g={turn:e.turn,events:[]};groups.push(g)}g.events.push({e,i})});
+  const initial=RL_keyed([...(d?.initialAllies||[]),...(d?.initialEnemies||[])]);
+  const fin=RL_keyed([...(d?.finalAllies||[]),...(d?.finalEnemies||[])]);
+  const nextSnap=i=>{for(let j=i+1;j<ev.length;j++)if(ev[j].hpStates)return RL_keyed(ev[j].hpStates);return null};
   const out=[],text=[];
   const you=(d?.initialAllies||[]).map(x=>`${x.name} ${RL_c(x.hp)} HP / ${RL_c(x.damage)} ATK (${x.ability})`);
   const foe=(d?.initialEnemies||[]).map(x=>`${x.name} ${RL_c(x.hp)} HP / ${RL_c(x.damage)} ATK (${x.ability})`);
   text.push(`BATTLE LOG - floor ${d?.floor??'?'} - ${run&&run.death!==undefined?'run ended at floor '+run.death:''}`.trim(),'','YOUR TEAM:',...you.map(x=>'  '+x),'ENEMY TEAM:',...foe.map(x=>'  '+x),'');
   out.push(`<div class="rl-teams"><div class="rl-t you"><b>YOUR TEAM</b>${you.map(x=>`<div>${RL_esc(x)}</div>`).join('')}</div><div class="rl-t foe"><b>ENEMY TEAM</b>${foe.map(x=>`<div>${RL_esc(x)}</div>`).join('')}</div></div>`);
-  let prevAfter=initial;
+  let prevAfter=initial;const defeatedSaid=new Map(),sayDead=n=>defeatedSaid.set(n,(defeatedSaid.get(n)||0)+1);
   groups.forEach((g,gi)=>{
-    const turnEv=g.events.find(e=>e.type==='turn'),stallEv=g.events.find(e=>e.type==='stall');
-    const last=g.events[g.events.length-1];
-    const nxt=groups[gi+1]?.events[0]?.hpStates,before=prevAfter,after=(gi===groups.length-1&&fin.length)?fin:(nxt?nxt.map(RL_norm):(last.hpStates?last.hpStates.map(RL_norm):before));
-    let head,sideCls='sys';
-    if(g.turn===0)head='BATTLE START';
-    else if(turnEv){const m=String(turnEv.detail||'').match(/^vs (.*?) \|/);const tgt=m?m[1]:'?';const mine=turnEv.team==='Allies';sideCls=mine?'you':'foe';head=`TURN ${g.turn} - ${mine?'YOU':'ENEMY'}: ${turnEv.card} attacks ${tgt}`}
-    else if(stallEv){sideCls=stallEv.team==='Allies'?'you':'foe';head=`TURN ${g.turn} - ${stallEv.team==='Allies'?'YOU':'ENEMY'}: ${stallEv.card} - ${RL_short(stallEv.detail,60)}`}
-    else{head=`TURN ${g.turn}`}
+    const turnEv=g.events.find(x=>x.e.type==='turn')?.e,stallEv=g.events.find(x=>x.e.type==='stall')?.e;
+    let head,sideCls='sys',tag='';
+    if(g.turn===0){head='Battle start';tag='Start'}
+    else if(turnEv){const m=String(turnEv.detail||'').match(/^vs (.*?) \|/);const mine=turnEv.team==='Allies';sideCls=mine?'you':'foe';tag=`Turn ${g.turn} · ${mine?'You':'Enemy'}`;head=`${turnEv.card} attacks ${m?m[1]:'?'}`}
+    else if(stallEv){const mine=stallEv.team==='Allies';sideCls=mine?'you':'foe';tag=`Turn ${g.turn} · ${mine?'You':'Enemy'}`;head=`${stallEv.card} — ${RL_short(stallEv.detail,60)}`}
+    else{const ab=g.events.find(x=>x.e.type==='ability'&&x.e.card&&x.e.card!=='Battle Start')?.e,allyNames=new Set((d?.initialAllies||[]).map(x=>x.name));
+      if(ab){const mine=ab.team?ab.team==='Allies':allyNames.has(ab.card);sideCls=mine?'you':'foe';tag=`Turn ${g.turn} · ${mine?'You':'Enemy'}`;head=`${ab.card} — ${RL_parse(ab.detail).name||'ability'} (no attack this turn)`}
+      else{tag=`Turn ${g.turn}`;head='Effects'}}
+    // Walk the events in order: numbered steps + the board after each one.
+    let cur=prevAfter;const steps=[],diedSaid=new Set();
+    for(const {e,i} of g.events){
+      if(e.type==='turn'){
+        const pre=e.hpStates?RL_keyed(e.hpStates):cur,post=e.postHit?RL_keyed(e.postHit):(nextSnap(i)||fin);
+        const m=String(e.detail||'').match(/^vs (.*?) \|/),tgt=m?m[1]:'?';
+        const pm=new Map(pre.map(s=>[s.key,s])),hit=[];
+        for(const s of post){const b=pm.get(s.key);if(!b||b.team===e.team)continue;const lost=(b.hp+b.sh)-(s.hp+s.sh);if(lost>0.5||(s.dead&&!b.dead))hit.push({s,lost,died:s.dead&&!b.dead})}
+        hit.sort((a,b)=>(b.s.name===tgt)-(a.s.name===tgt));
+        let t;
+        if(!hit.length)t=`Attack: ${e.card} hit ${tgt} — no damage`;
+        else t=`Attack: ${e.card} hit `+hit.map(h=>{const b=pm.get(h.s.key),shLost=Math.max(0,(b?.sh||0)-(h.s.sh||0));return`${h.s.name} for ${RL_c(h.lost)}${shLost>0.5?` (${RL_c(shLost)} blocked by shield)`:''}${h.died?' — '+h.s.name+' died':''}`}).join(', ');
+        const back=[];for(const s of post){const b0=pm.get(s.key);if(!b0||b0.team!==e.team)continue;const lost=(b0.hp+b0.sh)-(s.hp+s.sh);if(lost>0.5)back.push(`${s.name} took ${RL_c(lost)} back${s.dead&&!b0.dead?' and died':''}`)}
+        if(back.length)t+=` · ${back.join(', ')}`;
+        hit.filter(h=>h.died).forEach(h=>{diedSaid.add(h.s.name);sayDead(h.s.name)});
+        steps.push({cls:'atk',text:t});cur=post;
+      }else if(e.type==='ability'){
+        const p=RL_parse(e.detail);p.fx=RL_compact(p.fx.filter(x=>!/^.+? HP (\S+) → \1$/.test(x)).map(x=>x.replace(/^(.+?) HP (\S+) → \2; /,'')));if(e.hpStates)cur=RL_keyed(e.hpStates);
+        if(!p.fx.length)continue;
+        p.fx.forEach(x=>{const m=x.match(/^(.+?) was defeated/);if(m){diedSaid.add(m[1]);sayDead(m[1])}});
+        const label=e.card==='Battle Start'?RL_startName(p.name):`${e.card} · ${p.name}${p.onKill?' (on kill)':''}`;
+        steps.push({cls:e.corrupted?'corr':'ab',label,fx:p.fx});
+      }else if(e.type==='stall'){
+        if(e.hpStates)cur=RL_keyed(e.hpStates);
+        steps.push({cls:'stall',text:`${e.card}: ${RL_short(e.detail,120)}`});
+      }else if(e.type==='death'){
+        if(e.hpStates)cur=RL_keyed(e.hpStates);
+        {const k=defeatedSaid.get(e.card)||0;if(k>0){defeatedSaid.set(e.card,k-1);continue}}diedSaid.add(e.card);
+        steps.push({cls:'died',text:`☠ ${e.card} died — ${RL_short(String(e.detail||'').replace(/ · .*$/,''),90)}`});
+      }else{
+        if(e.hpStates)cur=RL_keyed(e.hpStates);
+        steps.push({cls:'note',text:`↺ ${e.card}: ${RL_short(e.detail,200)}`});
+      }
+    }
+    const after=(gi===groups.length-1&&fin.length)?fin:cur,before=prevAfter,bm=new Map(before.map(s=>[s.key,s]));
+    // Net HP / shield changes this turn.
     const rows=[],tl=[];
-    const cause={};for(const e of g.events)if(e.type==='death')cause[e.card]=RL_short(String(e.detail||'').replace(/ · .*$/,''),70);
-    // HP changes during this turn
-    for(let i=0;i<after.length;i++){
-      const b=before[i],a=after[i];if(!b||!a)continue;
-      const dhp=Math.abs(a.hp-b.hp)>0.5,dsh=Math.abs(a.sh-b.sh)>0.5,ddead=a.dead!==b.dead;
-      if(!dhp&&!dsh&&!ddead)continue;
-      const mine=a.team==='Allies';
-      let s=`${a.name}: ${RL_c(b.hp)} -> ${RL_c(a.hp)} HP`;
-      if(dsh)s+=` (shield ${RL_c(b.sh)} -> ${RL_c(a.sh)})`;
-      if(a.dead&&!b.dead)s+='  DIED'+(cause[a.name]?' ('+cause[a.name]+')':'');else if(!a.dead&&b.dead)s+='  REVIVED';
-      const cls=(a.dead&&!b.dead)?'died':(a.hp<b.hp?'loss':'gain');
-      rows.push(`<div class="rl-row ${cls} ${mine?'you':'foe'}"><i>${(a.dead&&!b.dead)?'☠':(a.hp<b.hp?'▼':'▲')}</i><span>${RL_esc(s)}</span></div>`);
-      tl.push(`   ${(a.dead&&!b.dead)?'[X]':(a.hp<b.hp?'[-]':'[+]')} ${s}`);
+    for(const a of after){
+      const b=bm.get(a.key);if(!b)continue;
+      if(Math.abs(a.hp-b.hp)>0.5||a.dead!==b.dead){
+        const ch=(a.dead&&!b.dead)?'died':(!a.dead&&b.dead)?'revived':(a.hp>b.hp?'+':'−')+RL_c(Math.abs(a.hp-b.hp));
+        const cls=(a.dead&&!b.dead)?'dn':(a.hp<b.hp?'dn':'up');
+        rows.push(`<tr class="${a.team==='Allies'?'you':'foe'}"><td>${RL_esc(a.name)}</td><td class="n">${RL_c(b.hp)}</td><td class="n">${RL_c(a.hp)}</td><td class="n ${cls}">${ch}</td></tr>`);
+        tl.push(RL_c(b.hp)===RL_c(a.hp)&&ch!=='died'&&ch!=='revived'?`${a.name} ${ch}`:`${a.name} ${RL_c(b.hp)} → ${RL_c(a.hp)}${ch==='died'||ch==='revived'?' ('+ch+')':''}`);
+      }
+      if(Math.abs(a.sh-b.sh)>0.5&&!a.dead){
+        rows.push(`<tr class="${a.team==='Allies'?'you':'foe'}"><td>${RL_esc(a.name)} shield</td><td class="n">${RL_c(b.sh)}</td><td class="n">${RL_c(a.sh)}</td><td class="n sh">${a.sh>b.sh?'+':'−'}${RL_c(Math.abs(a.sh-b.sh))}</td></tr>`);
+        tl.push(`${a.name} shield ${RL_c(b.sh)} → ${RL_c(a.sh)}`);
+      }
     }
-    // ability / death notes
-    for(const e of g.events){
-      if(e.type==='ability'){const s=`${e.card}: ${RL_short(e.detail,260)}`;rows.push(`<div class="rl-row note"><i>✦</i><span>${RL_esc(s)}</span></div>`);tl.push(`   [*] ${s}`)}
-      else if(e.type==='revive'||e.type==='spawn'){const s=`${e.card}: ${RL_short(e.detail,160)}`;rows.push(`<div class="rl-row note"><i>↺</i><span>${RL_esc(s)}</span></div>`);tl.push(`   [r] ${s}`)}
-    }
-    // board
-    const chip=a=>{const pct=a.dead?0:Math.max(0,Math.min(100,a.hp/Math.max(1,a.maxHp)*100));return`<span class="rl-chip ${a.team==='Allies'?'you':'foe'}${a.dead?' dead':''}"><b>${RL_esc(RL_short(a.name,18))}</b><em>${a.dead?'☠ dead':Math.round(pct)+'%'}</em><u style="width:${pct}%"></u></span>`};
+    // HTML
+    const stepHtml=steps.map((s,k)=>{
+      const body=s.fx?(s.fx.length===1?`<b>${RL_esc(s.label)}:</b> ${RL_esc(s.fx[0])}`:`<b>${RL_esc(s.label)}:</b><ul>${s.fx.map(x=>`<li>${RL_esc(x)}</li>`).join('')}</ul>`):RL_esc(s.text);
+      return`<li class="rl-step ${s.cls}">${body}</li>`;
+    }).join('');
+    const bar=a=>{const pct=a.dead?0:Math.max(0,Math.min(100,a.hp/Math.max(1,a.maxHp)*100));return`<div class="rl-bar${a.dead?' dead':''}"><span>${RL_esc(RL_short(a.name,26))}</span><em>${a.dead?'dead':Math.round(pct)+'%'}</em><u><i style="width:${pct}%"></i></u></div>`};
     const yours=after.filter(x=>x.team==='Allies'),theirs=after.filter(x=>x.team!=='Allies');
-    const board=`<div class="rl-board"><div class="you">${yours.map(chip).join('')}</div><div class="foe">${theirs.map(chip).join('')}</div></div>`;
-    const bt=`   board - YOU: ${yours.map(a=>a.name+' '+(a.dead?'DEAD':Math.round(a.hp/Math.max(1,a.maxHp)*100)+'%')).join(', ')} | ENEMY: ${theirs.map(a=>a.name+' '+(a.dead?'DEAD':Math.round(a.hp/Math.max(1,a.maxHp)*100)+'%')).join(', ')}`;
-    out.push(`<section class="rl-turn ${sideCls}"><div class="rl-head">${RL_esc(head)}</div>${rows.join('')||'<div class="rl-row note"><i>·</i><span>no HP change</span></div>'}${board}</section>`);
-    text.push(head,...(tl.length?tl:['   (no HP change)']),bt,'');
+    out.push(`<section class="rl-turn ${sideCls}">
+      <div class="rl-head"><span class="rl-tag ${sideCls}">${RL_esc(tag)}</span><span>${RL_esc(head)}</span></div>
+      ${steps.length?`<div class="rl-sec">What happened</div><ol class="rl-steps">${stepHtml}</ol>`:''}
+      ${rows.length?`<div class="rl-sec">HP changes</div><table class="rl-hp"><colgroup><col style="width:46%"><col style="width:19%"><col style="width:19%"><col style="width:16%"></colgroup><tr><th>Card</th><th class="n">Before</th><th class="n">After</th><th class="n">Change</th></tr>${rows.join('')}</table>`:''}
+      <div class="rl-sec">Board after this turn</div>
+      <div class="rl-board2"><div class="you">${yours.map(bar).join('')}</div><div class="foe">${theirs.map(bar).join('')}</div></div>
+    </section>`);
+    // Plain text (for "Copy readable log")
+    text.push(`${tag.toUpperCase()} - ${head}`);
+    steps.forEach((s,k)=>text.push(`   ${k+1}. ${s.fx?s.label+': '+s.fx.join('; '):s.text}`));
+    text.push(tl.length?`   HP: ${tl.join(' | ')}`:'   HP: no change');
+    text.push(`   Board - YOU: ${yours.map(a=>a.name+' '+(a.dead?'DEAD':Math.round(a.hp/Math.max(1,a.maxHp)*100)+'%')).join(', ')} | ENEMY: ${theirs.map(a=>a.name+' '+(a.dead?'DEAD':Math.round(a.hp/Math.max(1,a.maxHp)*100)+'%')).join(', ')}`,'');
     prevAfter=after;
   });
   const result=(fin.length?(fin.filter(x=>x.team==='Allies'&&!x.dead).length?'Your team survived this battle.':'Your whole team died.'):'');
@@ -94,21 +219,29 @@ if(typeof document!=='undefined'){
 .rl-t b{display:block;margin-bottom:6px;font-size:12px;letter-spacing:.08em}
 .rl-t.you b{color:#74c9b4}.rl-t.foe b{color:#e08795}
 .rl-t div{color:#c4d0db;margin:2px 0}
-.rl-turn{border:1px solid #243242;border-left-width:5px;border-radius:10px;background:#0c131a;margin:0 0 12px;padding:10px 12px}
+.rl-turn{border:1px solid #243242;border-left-width:5px;border-radius:10px;background:#0c131a;margin:0 0 14px;padding:12px 14px}
 .rl-turn.you{border-left-color:#4fb59b}.rl-turn.foe{border-left-color:#d4687a}.rl-turn.sys{border-left-color:#6e7d8f}
-.rl-head{font-size:15px;font-weight:700;color:#f0f5f9;margin-bottom:8px}
-.rl-row{display:flex;gap:10px;align-items:flex-start;padding:4px 0;font-size:14px}
-.rl-row i{font-style:normal;width:18px;text-align:center;flex:0 0 18px}
-.rl-row.loss i{color:#e6798a}.rl-row.gain i{color:#6ed1a3}.rl-row.died{color:#ff9aa7;font-weight:700}.rl-row.died i{color:#ff6b7f}
-.rl-row.note{color:#b8c6d3;font-size:13px}.rl-row.note i{color:#e3c46f}
-.rl-board{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:9px;border-top:1px dashed #243242}
-.rl-board>div{display:flex;flex-wrap:wrap;gap:6px}
-.rl-chip{position:relative;overflow:hidden;display:inline-flex;gap:8px;align-items:center;border-radius:7px;padding:3px 8px;font-size:12px;background:#15202b;border:1px solid #2a3a4a}
-.rl-chip b{font-weight:600;color:#e5edf4;position:relative;z-index:1}.rl-chip em{font-style:normal;color:#9fb0c0;position:relative;z-index:1}
-.rl-chip u{position:absolute;left:0;bottom:0;height:3px;background:#4fb59b}.rl-chip.foe u{background:#d4687a}
-.rl-chip.dead{opacity:.45;text-decoration:line-through}
+.rl-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:16px;font-weight:700;color:#f0f5f9}
+.rl-tag{font-size:12px;font-weight:700;padding:2px 9px;border-radius:6px;background:#26323f;color:#c9d4de}
+.rl-tag.you{background:#173a31;color:#8ee0c4}.rl-tag.foe{background:#3d1d24;color:#f2a3b0}
+.rl-sec{font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:#7d8d9d;margin:12px 0 5px}
+.rl-steps{margin:0;padding-left:22px;font-size:14px;line-height:1.55;color:#dbe4ec}
+.rl-step{margin:3px 0;padding-left:2px}.rl-step ul{margin:2px 0 0;padding-left:18px;color:#c4d0db}
+.rl-step b{color:#f0f5f9}.rl-step.atk{color:#fff}.rl-step.corr b{color:#e6a3ff}.rl-step.died{color:#ff9aa7;font-weight:700}.rl-step.stall{color:#9fd8ff}
+.rl-hp{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13.5px}
+.rl-hp th{font-size:11.5px;font-weight:600;color:#7d8d9d;text-align:left;padding:2px 0 4px}
+.rl-hp td{padding:4px 0;border-top:1px solid #1d2935;color:#dbe4ec;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rl-hp .n{text-align:right;font-variant-numeric:tabular-nums}
+.rl-hp .dn{color:#ff8d9c;font-weight:700}.rl-hp .up{color:#6ed1a3;font-weight:700}.rl-hp .sh{color:#8fe6ff;font-weight:700}
+.rl-hp tr.you td:first-child{border-left:3px solid #4fb59b;padding-left:7px}.rl-hp tr.foe td:first-child{border-left:3px solid #d4687a;padding-left:7px}
+.rl-board2{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px}
+.rl-board2>div{display:flex;flex-direction:column;gap:6px}
+.rl-bar{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:12.5px;color:#dbe4ec}
+.rl-bar em{font-style:normal;color:#9fb0c0}.rl-bar u{grid-column:1/-1;display:block;height:5px;border-radius:9px;background:#1d2935;overflow:hidden}
+.rl-bar u i{display:block;height:100%;background:#4fb59b}.foe .rl-bar u i{background:#d4687a}
+.rl-bar.dead{opacity:.45}.rl-bar.dead em{color:#ff8d9c}
 .rl-result{margin-top:10px;padding:10px 12px;border-radius:10px;background:#16212c;font-size:15px;font-weight:700;color:#f0f5f9}
-@media(max-width:760px){.rl-teams,.rl-board{grid-template-columns:1fr}}
+@media(max-width:760px){.rl-teams{grid-template-columns:1fr}}
 `;
   document.head.appendChild(RL_style);
 }
