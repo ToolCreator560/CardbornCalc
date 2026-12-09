@@ -637,6 +637,9 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
 
 // 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
 PATCH.updateLog=[
+  {v:'0.5',items:[
+    "Added an optional game-style loss log: tick \"Game-style loss log\" under a team's results to see each losing run like the in-game Recent Losses panel"
+  ]},
   {v:'0.4',items:[
     "Added a visual battle replay (cards and animations) and a clearer, step-by-step text battle log",
     "Mimic's Treacherous Feast only hits living enemies, and if it kills the card Mimic is facing, Mimic skips its attack that turn (confirmed on the test server)",
@@ -644,7 +647,7 @@ PATCH.updateLog=[
     "Titanic Beast's 300%/450% now only boosts its first hit; Gunshin's extra attack no longer repeats it",
     "The Grand Contraption can no longer summon itself",
     "Dread Lord now revives in place and stays in front instead of moving to the back",
-    "Added card art for the event cards (The Pumpkin King, Jack-o'-Lantern and its skin, Samhain, Solara, Aeon, Headless Horseman, Banshee, Lantern Warden, Candy Golem) and for 6 skins that were showing their base card's art (Caesar, Vampire, Flare King, Janus, Werewolf, Witch)",
+    "Added missing card art for the event cards and several skins",
     "\"Most common losing-floor enemies\" is now \"Most common run enders\": the enemy that killed your strongest card in each losing run",
     "Re-adjusted Mimic's speed after these changes (rerun saved team comparisons)"
   ]},
@@ -668,7 +671,7 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!==
   const UL_close=()=>document.querySelector('.ul-overlay')?.remove();
   const UL_open=()=>{
     UL_close();
-    const html=PATCH.updateLog.map(u=>`<h3>Update ${UL_esc(u.v)}</h3><ul>${u.items.map(x=>`<li>${UL_esc(x)}</li>`).join('')}</ul>`).join('');
+    const html=PATCH.updateLog.map((u,k)=>`<details class="ul-ver"${k===0?' open':''}><summary>Update ${UL_esc(u.v)} <small>${u.items.length} change${u.items.length===1?'':'s'}</small></summary><ul>${u.items.map(x=>`<li>${UL_esc(x)}</li>`).join('')}</ul></details>`).join('');
     const o=document.createElement('div');o.className='ul-overlay';
     o.innerHTML=`<div class="ul-box" role="dialog" aria-label="Update log"><div class="ul-top"><b>Update log</b><button type="button" class="ul-x" aria-label="Close">×</button></div>${html}</div>`;
     o.addEventListener('click',e=>{if(e.target===o||e.target.closest('.ul-x'))UL_close()});
@@ -694,7 +697,7 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!==
 .ul-box{background:#121a23;border:1px solid #283544;border-radius:12px;max-width:560px;width:100%;max-height:75vh;overflow:auto;padding:14px 18px;color:#c3d0dc;font-size:13.5px;line-height:1.45}
 .ul-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.ul-top b{font-size:15px;color:#fff}
 .ul-x{background:none;border:0;color:#8ea0b2;font-size:22px;cursor:pointer;line-height:1}
-.ul-box h3{margin:10px 0 4px;font-size:13px;color:#ffd35a;letter-spacing:.04em}.ul-box ul{margin:0;padding-left:18px}.ul-box li{margin:4px 0}`;
+.ul-box h3{margin:10px 0 4px;font-size:13px;color:#ffd35a;letter-spacing:.04em}.ul-ver{border-top:1px solid #223041;padding:6px 0}.ul-ver:first-of-type{border-top:0}.ul-ver summary{cursor:pointer;font-weight:700;font-size:13px;color:#ffd35a;letter-spacing:.04em;list-style:none;display:flex;align-items:center;gap:8px}.ul-ver summary::-webkit-details-marker{display:none}.ul-ver summary::before{content:'▸';color:#7f93a8;transition:transform .15s}.ul-ver[open] summary::before{transform:rotate(90deg)}.ul-ver summary small{font-weight:400;color:#7f93a8;letter-spacing:0}.ul-ver ul{margin:6px 0 2px}.ul-box ul{margin:0;padding-left:18px}.ul-box li{margin:4px 0}`;
   document.head.appendChild(st);
 }
 
