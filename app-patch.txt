@@ -599,7 +599,7 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
     return[...BAN_PRESET_visible(state.banPresets[p])];
   };
   const TB_used={};
-  const TB_label=i=>{const p=TB_get(i);return p===null?'Shared':`Ban ${p+1}`};
+  const TB_slot=p=>{const n=typeof BANLIB_slotName==='function'?BANLIB_slotName(p):'';return n?`Ban ${p+1} · ${n}`:`Ban ${p+1}`};const TB_label=i=>{const p=TB_get(i);return p===null?'Shared':TB_slot(p)};
   queueMicrotask(()=>{
     if(typeof PARALLEL_runTeam==='function'){const base=PARALLEL_runTeam;PARALLEL_runTeam=function(payload,onProgress){const ti=payload&&payload.teamIndex;if(Number.isInteger(ti)){const b=TB_bansFor(ti);TB_used[ti]={label:TB_label(ti),bans:b};payload={...payload,bans:b}}return base.call(this,payload,onProgress)}}
     if(typeof PROGRESS_runTeamWorkers==='function'){const base=PROGRESS_runTeamWorkers;PROGRESS_runTeamWorkers=function(workers,o){if(o&&Number.isInteger(o.ti)){const b=TB_bansFor(o.ti);TB_used[o.ti]={label:TB_label(o.ti),bans:b};o={...o,bans:b}}return base.call(this,workers,o)}}
@@ -617,13 +617,13 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
       const i=state.team,cur=TB_get(i);
       const opt=(v,l)=>`<option value="${v}" ${String(cur)===String(v)?'selected':''}>${l}</option>`;
       const counts=[0,1,2,3].map(p=>{try{return BAN_PRESET_visible(state.banPresets[p]).length}catch(_){return 0}});
-      const html=`<label class="tb-wrap" title="Which ban list this team uses when simulated">Bans <select id="teamBanSel">${opt('','Shared')}${[0,1,2,3].map(p=>opt(p,`Ban ${p+1} (${counts[p]})`)).join('')}</select></label>`;
+      const html=`<label class="tb-wrap" title="Which ban list this team uses when simulated">Bans <select id="teamBanSel">${opt('','Shared')}${[0,1,2,3].map(p=>opt(p,`${TB_slot(p)} (${counts[p]})`)).join('')}</select></label>`;
       copy.parentElement.insertAdjacentHTML('afterbegin',html);
       root.querySelector('#teamBanSel').onchange=e=>{const v=e.target.value;if(v==='')delete TB_map[state.team];else TB_map[state.team]=+v;TB_save();render()};
     }
     // Team tabs: show which ban list each team uses (only when not Shared).
     [...root.querySelectorAll('button')].filter(b=>/^Team \d/.test((b.innerText||'').trim())).forEach((b,i)=>{
-      b.querySelector('.tb-tag')?.remove();const p=TB_get(i);if(p!==null)b.insertAdjacentHTML('beforeend',`<small class="tb-tag">Ban ${p+1}</small>`);
+      b.querySelector('.tb-tag')?.remove();const p=TB_get(i);if(p!==null)b.insertAdjacentHTML('beforeend',`<small class="tb-tag">${String(TB_slot(p)).replace(/[&<>"]/g,'')}</small>`);
     });
     // Result cards: show the ban list each result was simulated with.
     const cards=[...root.querySelectorAll('.result-card')],withRes=state.teams.map((t,i)=>t.result?i:-1).filter(i=>i>=0);
@@ -637,6 +637,9 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
 
 // 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
 PATCH.updateLog=[
+  {v:'0.6',items:[
+    "Saved ban lists: build a ban list, press \"Save as…\" and give it a name, then load it into any Ban slot from the dropdown instead of re-entering bans"
+  ]},
   {v:'0.5',items:[
     "Added an optional game-style loss log: tick \"Game-style loss log\" under a team's results to see each losing run like the in-game Recent Losses panel"
   ]},

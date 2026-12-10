@@ -1,0 +1,53 @@
+
+// #68 Saved ban lists: a named library of ban lists kept in this browser.
+// "Save as…" stores the selected Ban slot under a name; picking a name loads it into the selected slot.
+// A slot whose bans exactly match a saved list shows that list's name instead of "Ban N" (tabs, team picker).
+const BANLIB_STORE='cardborn-ban-library-v1';
+function BANLIB_all(){try{const a=JSON.parse(localStorage.getItem(BANLIB_STORE)||'[]');return Array.isArray(a)?a.filter(x=>x&&typeof x.name==='string'&&x.name.trim()):[]}catch(_){return[]}}
+function BANLIB_write(a){try{localStorage.setItem(BANLIB_STORE,JSON.stringify(a))}catch(_){alert('Could not save: browser storage is full or blocked.')}}
+const BANLIB_key=p=>{const n=BAN_PRESET_normalize(p);return JSON.stringify([n.bans,n.normalCount])};
+const BANLIB_esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function BANLIB_slotName(i){
+  const p=state.banPresets?.[i];if(!p)return'';const n=BAN_PRESET_normalize(p);if(!n.bans.length)return'';
+  const k=BANLIB_key(n),hit=BANLIB_all().find(x=>BANLIB_key(x)===k);return hit?hit.name:'';
+}
+function BANLIB_decorate(){
+  const wrap=root.querySelector('.tower-ban-presets');if(!wrap)return;
+  wrap.querySelectorAll('[data-ban-preset]').forEach(b=>{const i=Number(b.dataset.banPreset),nm=BANLIB_slotName(i),sp=b.querySelector('span');if(sp&&nm){sp.textContent=nm;b.title=`Ban ${i+1}: ${nm}`}});
+  const head=root.querySelector('.depth-ban-box .depth-ban-head span'),cur=BANLIB_slotName(state.activeBanPreset);
+  if(head&&cur)head.textContent=`Infinite Tower bans · ${cur}`;
+  wrap.querySelector('.banlib')?.remove();
+  const lib=BANLIB_all(),row=document.createElement('div');row.className='banlib';
+  row.innerHTML=`<select data-banlib-load title="Load a saved ban list into Ban ${state.activeBanPreset+1}"><option value="">${lib.length?'Load saved list…':'No saved lists yet'}</option>${lib.map((x,k)=>`<option value="${k}"${x.name===cur?' selected':''}>${BANLIB_esc(x.name)} (${BAN_PRESET_normalize(x).bans.length})</option>`).join('')}</select><button type="button" data-banlib-save>Save as…</button><button type="button" data-banlib-del ${cur?'':'disabled'} title="Delete the saved list shown in the box">Delete</button>`;
+  const acts=wrap.querySelector('.depth-ban-layout-actions');wrap.insertBefore(row,acts||null);
+}
+const BANLIB_baseRender=render;
+render=function(){BANLIB_baseRender();BANLIB_decorate()};
+root.addEventListener('change',e=>{
+  const sel=e.target.closest?.('[data-banlib-load]');if(!sel)return;
+  e.stopImmediatePropagation();const x=BANLIB_all()[Number(sel.value)];if(!x)return;
+  BAN_PRESET_syncFromState();state.banPresets[state.activeBanPreset]=BAN_PRESET_normalize(x);
+  BAN_PRESET_apply();state.banQuery='';BAN_PRESET_invalidate();save();render();
+},true);
+root.addEventListener('click',e=>{
+  const sv=e.target.closest('[data-banlib-save]');
+  if(sv){
+    e.preventDefault();e.stopImmediatePropagation();BAN_PRESET_syncFromState();
+    const p=BAN_PRESET_normalize(state.banPresets[state.activeBanPreset]);
+    if(!p.bans.length){alert('This ban slot is empty. Add some bans first, then save.');return}
+    const name=(prompt(`Name for this ban list (${p.bans.length} bans):`,BANLIB_slotName(state.activeBanPreset)||'')||'').trim().slice(0,40);if(!name)return;
+    const lib=BANLIB_all(),k=lib.findIndex(x=>x.name.toLowerCase()===name.toLowerCase());
+    if(k>=0&&!confirm(`Replace the saved list "${lib[k].name}"?`))return;
+    const entry={name,bans:p.bans,normalCount:p.normalCount};if(k>=0)lib[k]=entry;else lib.push(entry);
+    BANLIB_write(lib);save();render();return;
+  }
+  const del=e.target.closest('[data-banlib-del]');
+  if(del){
+    e.preventDefault();e.stopImmediatePropagation();const nm=BANLIB_slotName(state.activeBanPreset);if(!nm)return;
+    if(!confirm(`Delete the saved list "${nm}"? (The bans in this slot stay.)`))return;
+    BANLIB_write(BANLIB_all().filter(x=>x.name!==nm));render();return;
+  }
+},true);
+const BANLIB_style=document.createElement('style');
+BANLIB_style.textContent=`.banlib{display:flex;gap:5px;align-items:center}.banlib select{flex:1;min-width:0;background:var(--surface-2,#1b232d);color:#c3d0dc;border:1px solid var(--line-soft,#2b3949);border-radius:7px;padding:5px 6px;font-size:11px}.banlib button{border:1px solid var(--line-soft,#2b3949);background:var(--surface-2,#1b232d);color:#8b99aa;border-radius:7px;padding:5px 8px;font-size:10px;cursor:pointer;white-space:nowrap}.banlib button:hover:not([disabled]){border-color:var(--accent-line,#5b8790);color:var(--accent-text-strong,#d5e4e7)}.banlib button[disabled]{opacity:.4;cursor:default}.tower-ban-presets .depth-ban-layout-tabs button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`;
+document.head.appendChild(BANLIB_style);
