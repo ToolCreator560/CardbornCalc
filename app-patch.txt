@@ -638,6 +638,7 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
 // 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
 PATCH.updateLog=[
   {v:'0.6',items:[
+    "Abyss Warlord only stores damage from attacks, not from abilities (confirmed on the test server)",
     "Saved ban lists: build a ban list, press \"Save as…\" and give it a name, then load it into any Ban slot from the dropdown instead of re-entering bans"
   ]},
   {v:'0.5',items:[
@@ -717,6 +718,8 @@ PATCH.feastLivingOnly=true;
 PATCH.feastFrontKillEndsTurn=true;
 // #58 dreadLordStaysFront: Dread Lord's Shadow Rebirth revives it in place (it stays in front), unlike other revives that go to the back (player report).
 PATCH.dreadLordStaysFront=true;
+// #71 Abyss Warlord stores only damage from attacks, not ability damage (test server 2026-12-10: back-row Warlord killed by two Vorrath entries stored nothing; front Warlord hit by Vorrath entry then killed by an attack exploded for ~the killing hit only, overkill included).
+PATCH.warlordAttackOnly=true;
 // #67 timeRounding: round to whole minutes (or seconds) BEFORE splitting, so 1h 59.6m shows as 2h 0m, not 1h 60m.
 if(typeof time==='function'){time=function(sec){sec=Math.max(0,Number(sec)||0);if(sec<9.95)return sec.toFixed(1)+'s';const t=Math.round(sec);if(t<60)return t+'s';if(t<3600)return`${Math.floor(t/60)}m ${t%60}s`;const m=Math.round(sec/60);return`${Math.floor(m/60)}h ${m%60}m`}}
 // #62 localArt: card art for event cards the calc had no picture for (cropped from player screenshots, stored in ./img/).

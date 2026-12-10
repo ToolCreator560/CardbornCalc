@@ -6,7 +6,7 @@ function FULL_postDamageHooks(a,t,real,r,ctx){
     if(FULL_enabled(t,ctx)&&t.ability?.name==='Furnace Heart')for(const x of FULL_alive(team))if(x!==t)x.atk=Math.floor(x.atk*(1+(FULL_fab(t)?.20:.15)));
     if(FULL_enabled(t,ctx)&&t.ability?.name==='Flow State'){FULL_setDr(t,'Flow State',Math.min(FULL_fab(t)?.60:.50,FULL_getDr(t,'Flow State')+(FULL_fab(t)?.15:.10)));t._flowStacks=(t._flowStacks||0)+1;if(t._flowStacks>=(FULL_fab(t)?4:5))t._flowOn=true}
     if(FULL_enabled(t,ctx)&&t.ability?.name==='Rejection of Love'&&a){const q=FULL_fab(t)?.30:.25;FULL_effectDamage(t,a,Math.floor((t._heartOriginal||t._originalMax)*q),r,ctx,true,{retaliate:true});a.atk=Math.max(1,Math.floor(a.atk*(1-(FULL_fab(t)?.15:.10))))}
-    if(a&&a.side!==t.side&&FULL_deathEnabled(t,ctx)&&t.ability?.name==='Void Devastation')t.stored=Math.min(Math.floor(t.max*(FULL_fab(t)?4:3)),(t.stored||0)+real);
+    if(a&&a.side!==t.side&&FULL_deathEnabled(t,ctx)&&t.ability?.name==='Void Devastation'&&(typeof PATCH==='undefined'||!PATCH.warlordAttackOnly||t._hitDirect))t.stored=Math.min(Math.floor(t.max*(FULL_fab(t)?4:3)),(t.stored||0)+real);
     if(FULL_enabled(t,ctx)&&t.ability?.name==='Dark Ritual'&&!t._darkRitual&&t.hp/t.max<(FULL_fab(t)?.75:.60)){t._darkRitual=true;const total=team.filter(x=>x.dead).reduce((s,x)=>s+(x.atk||0),0);t.atk+=Math.floor(total*(FULL_fab(t)?.65:.50))}
     if(FULL_enabled(t,ctx)&&t.ability?.name==='Immortal Scales'&&!t._scalesTriggered&&t.hp/t.max<(FULL_fab(t)?.60:.50)){t._scalesTriggered=true;heal(t,Math.floor(t.max*(FULL_fab(t)?.65:.50)))}
     if(FULL_enabled(t,ctx)&&t.ability?.name==='Behemoth’s Wrath'&&FULL_fab(t)&&!t._behemothRage&&t.hp/t.max<.50){t._behemothRage=true;t.atk=Math.floor(t.atk*1.25)}
@@ -21,7 +21,7 @@ damage=function(a,t,d,r,ctx,ignore=false,meta={}){
   if(!t||t.dead||t.hp<=0||d<=0)return 0;FULL_CONTEXT=ctx;FULL_init(a);FULL_init(t);
   if(!ignore&&!meta?.mammothSplit&&meta?.direct!==false&&a&&a.side!==t.side){const tm=FULL_team(t,ctx),m=tm.find(x=>x&&!x.dead&&x.hp>0&&x.index===t.index+1&&FULL_enabled(x,ctx)&&x.ability?.name==='Age of Beasts');if(m){const total=FULL_fab(m)?Math.floor(d*.80):Math.floor(d),front=Math.ceil(total/2),back=Math.floor(total/2);const d1=damage(a,t,front,r,ctx,false,{...meta,mammothSplit:true});const d2=back>0?damage(a,m,back,r,ctx,false,{...meta,mammothSplit:true,direct:false}):0;if(ctx)ctx._lastDamageTarget=t;return d1+d2}}
   const redirected=FULL_redirect(a,t,Math.floor(d),r,ctx,ignore,meta);t=redirected.target||t;let amount=redirected.damage;if(redirected.blocked||amount<=0)return 0;
-  const before=t.hp,real=incoming(t,a,amount,r,ctx,ignore,meta);t.hp-=real;t.hits=(t.hits||0)+1;FULL_postDamageHooks(a,t,real,r,ctx);if(redirected.reignSource){const source=redirected.reignSource,q=Math.min(.85,Math.max(0,1-t.hp/Math.max(1,t.max)));if(q)buff(source,q)}if(ctx){ctx._lastDamageTarget=t;ctx._lastDamageRaw=amount;ctx._lastDamageReal=real;ctx._lastDamageBefore=before}
+  const before=t.hp,real=incoming(t,a,amount,r,ctx,ignore,meta);t.hp-=real;t.hits=(t.hits||0)+1;t._hitDirect=meta?.direct===true&&!meta?.pierce;FULL_postDamageHooks(a,t,real,r,ctx);if(redirected.reignSource){const source=redirected.reignSource,q=Math.min(.85,Math.max(0,1-t.hp/Math.max(1,t.max)));if(q)buff(source,q)}if(ctx){ctx._lastDamageTarget=t;ctx._lastDamageRaw=amount;ctx._lastDamageReal=real;ctx._lastDamageBefore=before}
   return Math.max(0,before-Math.max(0,t.hp));
 };
 
