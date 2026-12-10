@@ -54,9 +54,9 @@ function TG_results(){
   const rows=teams.map(({t,i})=>{const r=t.result,m=modeOf(r),H=pre[m].H;let hits=0,secs=0;
     for(const x of r.runs){hits+=H[Math.min(H.length-1,Math.max(0,Math.floor(Number(x.cleared)||0)))];secs+=Number(x.seconds)||0}
     const lead=(t.cards||[]).find(c=>c&&c.name);return{i,m,lead:lead?lead.name:'',perRun:hits/r.runs.length,perHour:secs?hits/secs*3600:0}});
-  // #80 best value per column highlighted (theme accent); avg wait follows per hour. No highlight with one team or a tie at 0.
-  const best=Math.max(...rows.map(x=>x.perHour)),bestRun=Math.max(...rows.map(x=>x.perRun)),hl=(v,b)=>rows.length>1&&b>0&&v===b?' class="tg-best"':'';
-  const body=rows.map(x=>`<tr><td><b>Team ${x.i+1}</b><small>${TG_esc(x.lead)}</small></td><td class="${x.m==='fabled'?'tg-fab':''}">${x.m==='fabled'?'Fabled':'Normal'}</td><td${hl(x.perRun,bestRun)}>${TG_perRun(x.perRun)}</td><td${hl(x.perHour,best)}>${TG_fmt(x.perHour)}</td><td${hl(x.perHour,best)}>${TG_wait(x.perHour)}</td></tr>`).join('');
+  // #81 only Avg wait is highlighted (shortest wait = most per hour); per run / per hour stay plain. No highlight with one team or all 0.
+  const best=Math.max(...rows.map(x=>x.perHour)),hl=(v,b)=>rows.length>1&&b>0&&v===b?' class="tg-best"':'';
+  const body=rows.map(x=>`<tr><td><b>Team ${x.i+1}</b><small>${TG_esc(x.lead)}</small></td><td class="${x.m==='fabled'?'tg-fab':''}">${x.m==='fabled'?'Fabled':'Normal'}</td><td>${TG_perRun(x.perRun)}</td><td>${TG_fmt(x.perHour)}</td><td${hl(x.perHour,best)}>${TG_wait(x.perHour)}</td></tr>`).join('');
   const lucks=Object.keys(pre).map(m=>`${m==='fabled'?'Fabled':'Normal'} ${TG_fmt(pre[m].L1)}`).join(', ');
   const tgt=BY.get(S.card),bs=S.borders.length?TG_BORDERS.filter(b=>S.borders.includes(b[0])).map(b=>b[1]).join(''):'';
   return`<div class="ct-scroll"><table><tr><th>Team</th><th>Mode</th><th>Per run</th><th>Per hour</th><th>Avg wait</th></tr>${body}</table></div><p class="tg-note">${TG_esc(tgt?tgt.name:'')}${bs?` (${S.exact?'exactly':'at least'} ${bs})`:' (any borders)'}. Reward luck at F1: ${lucks}.${tgt&&tgt.isSecret?' Skin chance 1 in 10,000.':''} Restarts not counted.</p>`;
