@@ -1,0 +1,60 @@
+
+// #72 modeCompare: results survive a reload / Normal<->Fabled switch (sessionStorage, this tab only), each result
+// remembers which mode simulated it, its rewards are shown at that mode's rate (Fabled = 1.5x), and the comparison
+// table can line up Normal and Fabled runs. Replaying a run from the other mode is blocked (it would replay wrongly).
+(function(){
+if(typeof window==='undefined'||typeof document==='undefined'||window.__modeCompare)return;window.__modeCompare=true;
+const MC_KEY='cbt-results-v1',MC_CUR=(typeof FABINF!=='undefined'&&FABINF)?'fabled':'normal';
+const MC_label=m=>m==='fabled'?'Fabled Infinite':'Normal Infinite';
+// Canonical key: name + which borders are on (in-page flag objects and reloaded ones differ in key order / missing false keys).
+const MC_cardsKey=t=>JSON.stringify((t.cards||[]).map(c=>{const f=(c&&c.flags)||{};return[(c&&c.name)||'',Object.keys(f).filter(k=>f[k]).sort().join('+')]}));
+const MC_tag=()=>{for(const t of state.teams)if(t.result&&!t.result.mode)t.result.mode=MC_CUR};
+const MC_store=()=>{try{MC_tag();const out=state.teams.map((t,i)=>t.result?{i,key:MC_cardsKey(t),result:t.result}:null).filter(Boolean);const s=JSON.stringify(out);if(s.length<4e6)sessionStorage.setItem(MC_KEY,s);else sessionStorage.removeItem(MC_KEY)}catch(_){}};
+window.MC_factor=r=>{const m=r&&r.mode?r.mode:MC_CUR;return(m==='fabled'?1.5:1)/(MC_CUR==='fabled'?1.5:1)};
+window.MC_mixed=()=>state.teams.some(t=>t.result&&t.result.mode&&t.result.mode!==MC_CUR);
+window.MC_modeOf=r=>(r&&r.mode)||MC_CUR;
+window.MC_label=MC_label;
+
+const MC_baseLoad=load;
+load=function(){
+  const out=MC_baseLoad.apply(this,arguments);
+  try{const saved=JSON.parse(sessionStorage.getItem(MC_KEY)||'[]');
+    for(const x of Array.isArray(saved)?saved:[]){const t=state.teams[x.i];if(t&&!t.result&&x.result&&x.key===MC_cardsKey(t))t.result=x.result}}catch(_){}
+  return out;
+};
+const MC_baseSave=save;
+save=function(){const out=MC_baseSave.apply(this,arguments);MC_store();return out};
+window.addEventListener('pagehide',MC_store);
+
+// Rewards panel on each result card: use the rate of the mode that produced the result.
+if(typeof REWARDS_resultHtml==='function'){
+  const MC_baseHtml=REWARDS_resultHtml;
+  REWARDS_resultHtml=function(r){
+    const k=MC_factor(r);if(k===1)return MC_baseHtml.apply(this,arguments);
+    const c1=REWARDS_cardsOnFloor,c2=REWARDS_totalCards,c3=REWARDS_bonuses;
+    REWARDS_cardsOnFloor=f=>c1(f)*k;REWARDS_totalCards=f=>c2(f)*k;REWARDS_bonuses=f=>{const b=c3(f),o={};for(const q in b)o[q]=Math.round(b[q]*k*10)/10;return o};
+    try{return MC_baseHtml.apply(this,arguments).replace('INFINITE REWARDS',`INFINITE REWARDS · ${MC_label(MC_modeOf(r)).toUpperCase()}`)}
+    finally{REWARDS_cardsOnFloor=c1;REWARDS_totalCards=c2;REWARDS_bonuses=c3}
+  };
+}
+
+// Mode badge on result cards, only when results from both modes are on screen.
+const MC_decorate=()=>{
+  MC_tag();const cards=[...root.querySelectorAll('.result-card')],teams=state.teams.filter(t=>t.result),mixed=MC_mixed();
+  cards.forEach((card,i)=>{card.querySelector('.mc-badge')?.remove();const r=teams[i]?.result;if(!r||!mixed)return;
+    const m=MC_modeOf(r),b=document.createElement('span');b.className='mc-badge'+(m==='fabled'?' fab':'');b.textContent=MC_label(m)+(m!==MC_CUR?' (other mode)':'');card.insertBefore(b,card.firstChild)});
+};
+const MC_baseRender=render;
+render=function(){const out=MC_baseRender.apply(this,arguments);try{MC_decorate()}catch(e){console.error(e)}return out};
+
+document.addEventListener('click',e=>{
+  const el=e.target.closest?.('[data-debug-run]');if(!el)return;
+  const r=state.teams[Number(el.dataset.debugTeam)]?.result;if(!r||MC_modeOf(r)===MC_CUR)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  alert(`This run was simulated in ${MC_label(MC_modeOf(r))}. Switch to it with the button in the bottom-left to replay it.`);
+},true);
+
+const st=document.createElement('style');
+st.textContent=`.mc-badge{display:inline-block;margin:0 0 6px;padding:2px 8px;border-radius:999px;border:1px solid #3a4756;color:#9fb0c2;font-size:10px;font-weight:800;letter-spacing:.04em}.mc-badge.fab{border-color:#d4a017;color:#ffd35a;background:#3b2c06}`;
+document.head.appendChild(st);
+})();

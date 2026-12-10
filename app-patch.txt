@@ -538,29 +538,31 @@ if(PATCH.compareTeams&&typeof window!=='undefined'&&typeof document!=='undefined
   const CT_stats=(t,i)=>{
     const r=t.result,runs=(r&&r.runs)||[];if(!runs.length)return null;
     const floors=runs.map(x=>Math.max(0,Number(x.cleared)||0)),secs=runs.map(x=>Number(x.seconds)||PATCH_totalRunSeconds(x)||0);
-    const sumF=floors.reduce((a,b)=>a+b,0),sumS=secs.reduce((a,b)=>a+b,0),sumC=floors.reduce((a,f)=>a+REWARDS_totalCards(f),0);
+    const rf=typeof MC_factor==='function'?MC_factor(r):1;const sumF=floors.reduce((a,b)=>a+b,0),sumS=secs.reduce((a,b)=>a+b,0),sumC=floors.reduce((a,f)=>a+REWARDS_totalCards(f),0)*rf;
     const sorted=[...floors].sort((a,b)=>a-b),med=Math.round(Number(r.med)||sorted[Math.floor((sorted.length-1)/2)]);
     const lead=(t.cards||[]).find(c=>c&&c.name);
-    return{i,name:`Team ${i+1}`,lead:lead?lead.name:'',n:runs.length,med,bad:sorted[Math.floor((sorted.length-1)*.1)],
+    const bn=REWARDS_bonuses(med)||{},bk=q=>Math.round((Number(bn[q])||0)*rf*10)/10;
+    return{i,name:`Team ${i+1}`,lead:lead?lead.name:'',mode:typeof MC_modeOf==='function'?MC_modeOf(r):'',n:runs.length,med,bad:sorted[Math.floor((sorted.length-1)*.1)],
       runSec:sumS/runs.length,fph:sumS?sumF/sumS*3600:0,cph:sumS?sumC/sumS*3600:0,cardsRun:sumC/runs.length,
-      voidLuck:(REWARDS_bonuses(med)||{}).void||0};
+      luck:bk('luck'),shiny:bk('shiny'),awakened:bk('awakened'),corrupted:bk('corrupted'),voidLuck:bk('void')};
   };
   const CT_html=()=>{
     const rows=state.teams.map((t,i)=>t.result?CT_stats(t,i):null).filter(Boolean);
     if(rows.length<2)return'';
     const best=(k,lowBad)=>Math.max(...rows.map(x=>x[k]));
     const cols=[['Median floor','med',v=>fmt(v)],['Bad run (10%)','bad',v=>fmt(v)],['Run time','runSec',v=>time(v),true],
-      ['Floors / hour','fph',v=>fmt(Math.round(v))],['Cards / run','cardsRun',v=>REWARDS_fmt(v)],['Cards / hour','cph',v=>REWARDS_fmt(v)],['Void Luck','voidLuck',v=>'+'+REWARDS_fmt(v)]];
+      ['Floors / hour','fph',v=>fmt(Math.round(v))],['Cards / run','cardsRun',v=>REWARDS_fmt(v)],['Cards / hour','cph',v=>REWARDS_fmt(v)],['Luck','luck',v=>'+'+REWARDS_fmt(v)],['Shiny','shiny',v=>'+'+REWARDS_fmt(v)],['Awakened','awakened',v=>'+'+REWARDS_fmt(v)],['Corrupted','corrupted',v=>'+'+REWARDS_fmt(v)],['Void','voidLuck',v=>'+'+REWARDS_fmt(v)]];
     const top=k=>Math.max(...rows.map(x=>x[k]));
     const head=`<tr><th>Team</th>${cols.map(c=>`<th>${c[0]}</th>`).join('')}</tr>`;
-    const body=rows.map(x=>`<tr><td><b>${x.name}</b><small>${esc(x.lead)}</small></td>${cols.map(([,k,f,neutral])=>`<td class="${!neutral&&x[k]===top(k)?'ct-best':''}">${f(x[k])}</td>`).join('')}</tr>`).join('');
+    const mixed=typeof MC_mixed==='function'&&MC_mixed();const body=rows.map(x=>`<tr><td><b>${x.name}</b>${mixed&&x.mode?`<small class="ct-mode${x.mode==='fabled'?' fab':''}">${x.mode==='fabled'?'Fabled Inf':'Normal Inf'}</small>`:''}<small>${esc(x.lead)}</small></td>${cols.map(([,k,f,neutral])=>`<td class="${!neutral&&x[k]===top(k)?'ct-best':''}">${f(x[k])}</td>`).join('')}</tr>`).join('');
     const byC=[...rows].sort((a,b)=>b.cph-a.cph),byF=[...rows].sort((a,b)=>b.med-a.med);
     const pct=(a,b)=>b>0?Math.round((a/b-1)*100):0;
     let verdict=`<b>Most cards per hour: ${byC[0].name}</b> (${esc(byC[0].lead)}), ${pct(byC[0].cph,byC[1].cph)}% more than ${byC[1].name}.`;
     if(byF[0].i!==byC[0].i)verdict+=` <b>${byF[0].name}</b> reaches higher floors (median ${fmt(byF[0].med)} vs ${fmt(byC[0].med)}), which is better for floor-based bonuses like Void Luck.`;
+    const byV=[...rows].sort((a,b)=>b.voidLuck-a.voidLuck);if(mixed&&byV[0].i!==byF[0].i)verdict+=` <b>${byV[0].name}</b> earns the biggest bonuses per run (Fabled pays 1.5× per floor).`;
     else verdict+=` It also reaches the highest floors.`;
     const fewRuns=rows.some(x=>x.n<15)?` <small>Some teams have fewer than 15 runs, so small differences may be noise.</small>`:'';
-    return`<section class="compare-teams"><div class="ct-head"><span>WHICH TEAM IS WORTH IT?</span><small>Per hour = all simulated runs' floors (or cards) / their total time. Restart time between runs not included.</small></div><div class="ct-scroll"><table>${head}${body}</table></div><p class="ct-verdict">${verdict}${fewRuns}</p></section>`;
+    return`<section class="compare-teams"><div class="ct-head"><span>WHICH TEAM IS WORTH IT?</span><small>Per hour = all simulated runs' floors (or cards) / their total time. Restart time between runs not included. Luck bonuses are per run, at the median floor.${mixed?' Fabled Infinite results pay 1.5× cards and bonuses per floor.':''}</small></div><div class="ct-scroll"><table>${head}${body}</table></div><p class="ct-verdict">${verdict}${fewRuns}</p></section>`;
   };
   const CT_decorate=()=>{
     root.querySelectorAll('.compare-teams').forEach(x=>x.remove());
@@ -576,7 +578,7 @@ if(PATCH.compareTeams&&typeof window!=='undefined'&&typeof document!=='undefined
 .compare-teams th{color:#8ea0b2;font-weight:700;text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid var(--line-soft,#283544)}
 .compare-teams th:first-child,.compare-teams td:first-child{text-align:left}
 .compare-teams td{color:#c3d0dc;text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid rgba(255,255,255,.05)}
-.compare-teams td small{display:block;color:#7f8fa0;font-size:10px}.compare-teams td.ct-best{color:#7ee2a8;font-weight:800}
+.compare-teams td small{display:block;color:#7f8fa0;font-size:10px}.compare-teams td small.ct-mode{color:#9fb0c2;font-weight:800}.compare-teams td small.ct-mode.fab{color:#ffd35a}.compare-teams td.ct-best{color:#7ee2a8;font-weight:800}
 .ct-verdict{margin:10px 0 0;color:#c3d0dc;font-size:12.5px;line-height:1.45}.ct-verdict small{color:#7f8fa0}`;
   document.head.appendChild(CT_style);
 }
@@ -638,6 +640,9 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
 // 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
 PATCH.updateLog=[
   {v:'0.6',items:[
+    "New Card target panel (under the results): enter your stats, weather and a card to see which team and mode (Normal or Fabled) gets it fastest",
+    "Team comparison now shows every Infinite bonus (Luck, Shiny, Awakened, Corrupted, Void), not just Void Luck",
+    "Results now stay when you reload or switch between Normal and Fabled Infinite, so you can compare the same team in both modes (run it in one mode, Duplicate it, switch, run the copy)",
     "Abyss Warlord only stores damage from attacks, not from abilities (confirmed on the test server)",
     "Saved ban lists: build a ban list, press \"Save as…\" and give it a name, then load it into any Ban slot from the dropdown instead of re-entering bans"
   ]},
