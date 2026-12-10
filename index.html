@@ -8,10 +8,11 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>Infinite Tower</title>
-  <script>(()=>{try{document.documentElement.dataset.theme='slate';localStorage.removeItem('cardborn-theme');const k='cardborn-infinite-v4',s=JSON.parse(localStorage.getItem(k)||'null');if(s&&s.theme!=='slate'){s.theme='slate';localStorage.setItem(k,JSON.stringify(s))}}catch(_){}})();</script>
-  <link rel="stylesheet" href="./styles.css?v=51" />
-  <link rel="stylesheet" href="./patch.css?v=51" />
-  <link rel="stylesheet" href="./mobile.css?v=51" />
+  <script>(()=>{try{const d=document.documentElement.dataset;let c={};try{c=JSON.parse(localStorage.getItem('cbt-settings-v1')||'{}')}catch(_){}d.theme=c.theme||'slate';d.density=c.density||'comfortable';d.text=c.text||'normal';localStorage.removeItem('cardborn-theme');const k='cardborn-infinite-v4',s=JSON.parse(localStorage.getItem(k)||'null');if(s&&s.theme!=='slate'){s.theme='slate';localStorage.setItem(k,JSON.stringify(s))}}catch(_){}})();</script>
+  <link rel="stylesheet" href="./styles.css?v=52" />
+  <link rel="stylesheet" href="./patch.css?v=52" />
+  <link rel="stylesheet" href="./mobile.css?v=52" />
+  <link rel="stylesheet" href="./themes.css?v=1" />
 </head>
 <body>
   <div id="app"><div class="loading">Loading Cardborn…</div></div>
@@ -25,8 +26,8 @@
   <script src="./data/corrupted.js?v=51"></script>
   <script src="./data/image-ids.js?v=52"></script>
   <script src="./data/thumbnails.js?v=52"></script>
-  <script src="./app-loader.js?v=101"></script>
-  <script src="./branding.js?v=51"></script>
-  <script src="./version-check.js?v=62"></script>
+  <script src="./app-loader.js?v=104"></script>
+  <script src="./branding.js?v=52"></script>
+  <script src="./version-check.js?v=63"></script>
 </body>
 </html>

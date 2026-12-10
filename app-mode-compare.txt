@@ -33,7 +33,7 @@ if(typeof REWARDS_resultHtml==='function'){
     const k=MC_factor(r);if(k===1)return MC_baseHtml.apply(this,arguments);
     const c1=REWARDS_cardsOnFloor,c2=REWARDS_totalCards,c3=REWARDS_bonuses;
     REWARDS_cardsOnFloor=f=>c1(f)*k;REWARDS_totalCards=f=>c2(f)*k;REWARDS_bonuses=f=>{const b=c3(f),o={};for(const q in b)o[q]=Math.round(b[q]*k*10)/10;return o};
-    try{return MC_baseHtml.apply(this,arguments).replace('INFINITE REWARDS',`INFINITE REWARDS · ${MC_label(MC_modeOf(r)).toUpperCase()}`)}
+    try{return MC_baseHtml.apply(this,arguments).replace('INFINITE REWARDS',`INFINITE REWARDS (${MC_label(MC_modeOf(r)).toUpperCase()})`)}
     finally{REWARDS_cardsOnFloor=c1;REWARDS_totalCards=c2;REWARDS_bonuses=c3}
   };
 }
@@ -55,6 +55,6 @@ document.addEventListener('click',e=>{
 },true);
 
 const st=document.createElement('style');
-st.textContent=`.mc-badge{display:inline-block;margin:0 0 6px;padding:2px 8px;border-radius:999px;border:1px solid #3a4756;color:#9fb0c2;font-size:10px;font-weight:800;letter-spacing:.04em}.mc-badge.fab{border-color:#d4a017;color:#ffd35a;background:#3b2c06}`;
+st.textContent=`.mc-badge{display:inline-block;margin:0 0 6px;padding:2px 8px;border-radius:999px;border:1px solid color-mix(in oklab,#3a4756,color-mix(in oklab,var(--n5) 47%,var(--n0)) var(--th,0%));color:color-mix(in oklab,#9fb0c2,color-mix(in oklab,var(--n10) 30%,var(--n5)) var(--th,0%));font-size:10px;font-weight:800;letter-spacing:.04em}.mc-badge.fab{border-color:color-mix(in oklab,#d4a017,var(--ink) var(--dk,0%));color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%));background:color-mix(in oklab,#3b2c06,var(--bg) var(--lt,0%))}`;
 document.head.appendChild(st);
 })();

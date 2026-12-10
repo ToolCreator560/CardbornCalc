@@ -1,7 +1,8 @@
 (()=>{
   const enforce=()=>{
     document.title='Infinite Tower';
-    document.documentElement.dataset.theme='slate';
+    let th='slate';try{th=JSON.parse(localStorage.getItem('cbt-settings-v1')||'{}').theme||'slate'}catch(_){}
+    if(document.documentElement.dataset.theme!==th)document.documentElement.dataset.theme=th;
     try{
       localStorage.removeItem('cardborn-theme');
       const key='cardborn-infinite-v4';

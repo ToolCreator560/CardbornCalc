@@ -310,7 +310,7 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&document.body&&!w
   if(FABINF&&window.Worker){const W=window.Worker;const FW=function(u,o){u=String(u);u+=(u.includes('?')?'&':'?')+'mode=fabled';return new W(u,o)};FW.prototype=W.prototype;window.Worker=FW}
   const btn=document.createElement('button');
   btn.textContent=FABINF?'FABLED INFINITE (click for Normal)':'Normal Infinite (click for Fabled)';
-  btn.style.cssText='position:fixed;left:12px;bottom:12px;z-index:9999;padding:8px 12px;border-radius:9px;font:700 12px system-ui;cursor:pointer;border:1px solid '+(FABINF?'#d4a017':'#3a4756')+';background:'+(FABINF?'#3b2c06':'#111821')+';color:'+(FABINF?'#ffd35a':'#c3d0dc');
+  btn.style.cssText='position:fixed;left:12px;bottom:12px;z-index:9999;padding:8px 12px;border-radius:9px;font:700 12px system-ui;cursor:pointer;border:1px solid '+(FABINF?'#d4a017':'color-mix(in oklab,#3a4756,var(--line) var(--th,0%))')+';background:'+(FABINF?'color-mix(in oklab,#3b2c06,var(--bg) var(--lt,0%))':'color-mix(in oklab,#111821,var(--surface-3) var(--th,0%))')+';color:'+(FABINF?'color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%))':'color-mix(in oklab,#c3d0dc,var(--text) var(--th,0%))');
   btn.onclick=()=>{const u=new URL(location.href);if(FABINF)u.searchParams.delete('mode');else u.searchParams.set('mode','fabled');location.href=u.toString()};
   document.body.appendChild(btn);
   if(FABINF)document.title='Fabled '+document.title;
@@ -550,11 +550,13 @@ if(PATCH.compareTeams&&typeof window!=='undefined'&&typeof document!=='undefined
     const rows=state.teams.map((t,i)=>t.result?CT_stats(t,i):null).filter(Boolean);
     if(rows.length<2)return'';
     const best=(k,lowBad)=>Math.max(...rows.map(x=>x[k]));
-    const cols=[['Median floor','med',v=>fmt(v)],['Bad run (10%)','bad',v=>fmt(v)],['Run time','runSec',v=>time(v),true],
-      ['Floors / hour','fph',v=>fmt(Math.round(v))],['Cards / run','cardsRun',v=>REWARDS_fmt(v)],['Cards / hour','cph',v=>REWARDS_fmt(v)],['Luck','luck',v=>'+'+REWARDS_fmt(v)],['Shiny','shiny',v=>'+'+REWARDS_fmt(v)],['Awakened','awakened',v=>'+'+REWARDS_fmt(v)],['Corrupted','corrupted',v=>'+'+REWARDS_fmt(v)],['Void','voidLuck',v=>'+'+REWARDS_fmt(v)]];
-    const top=k=>Math.max(...rows.map(x=>x[k]));
-    const head=`<tr><th>Team</th>${cols.map(c=>`<th>${c[0]}</th>`).join('')}</tr>`;
-    const mixed=typeof MC_mixed==='function'&&MC_mixed();const body=rows.map(x=>`<tr><td><b>${x.name}</b>${mixed&&x.mode?`<small class="ct-mode${x.mode==='fabled'?' fab':''}">${x.mode==='fabled'?'Fabled Inf':'Normal Inf'}</small>`:''}<small>${esc(x.lead)}</small></td>${cols.map(([,k,f,neutral])=>`<td class="${!neutral&&x[k]===top(k)?'ct-best':''}">${f(x[k])}</td>`).join('')}</tr>`).join('');
+    // #76 readability: 4 main columns, winner row highlighted; the rest sits in a "More" fold.
+    const cols=[['Median floor','med',v=>fmt(v)],['Floors / hour','fph',v=>fmt(Math.round(v))],['Cards / hour','cph',v=>REWARDS_fmt(v)],['Run time','runSec',v=>time(v)]];
+    const more=[['Bad run (10%)','bad',v=>fmt(v)],['Cards / run','cardsRun',v=>REWARDS_fmt(v)],['Luck','luck',v=>'+'+REWARDS_fmt(v)],['Shiny','shiny',v=>'+'+REWARDS_fmt(v)],['Awakened','awakened',v=>'+'+REWARDS_fmt(v)],['Corrupted','corrupted',v=>'+'+REWARDS_fmt(v)],['Void','voidLuck',v=>'+'+REWARDS_fmt(v)]];
+    const winI=[...rows].sort((a,b)=>b.cph-a.cph)[0].i;
+    const mixed=typeof MC_mixed==='function'&&MC_mixed();
+    const teamCell=x=>`<td><b>${x.name}</b>${mixed&&x.mode?`<small class="ct-mode${x.mode==='fabled'?' fab':''}">${x.mode==='fabled'?'Fabled Inf':'Normal Inf'}</small>`:''}<small>${esc(x.lead)}</small></td>`;
+    const table=cs=>`<table><tr><th>Team</th>${cs.map(c=>`<th>${c[0]}</th>`).join('')}</tr>${rows.map(x=>`<tr class="${x.i===winI?'ct-win':''}">${teamCell(x)}${cs.map(([,k,f])=>`<td>${f(x[k])}</td>`).join('')}</tr>`).join('')}</table>`;
     const byC=[...rows].sort((a,b)=>b.cph-a.cph),byF=[...rows].sort((a,b)=>b.med-a.med);
     const pct=(a,b)=>b>0?Math.round((a/b-1)*100):0;
     let verdict=`<b>Most cards per hour: ${byC[0].name}</b> (${esc(byC[0].lead)}), ${pct(byC[0].cph,byC[1].cph)}% more than ${byC[1].name}.`;
@@ -562,8 +564,10 @@ if(PATCH.compareTeams&&typeof window!=='undefined'&&typeof document!=='undefined
     const byV=[...rows].sort((a,b)=>b.voidLuck-a.voidLuck);if(mixed&&byV[0].i!==byF[0].i)verdict+=` <b>${byV[0].name}</b> earns the biggest bonuses per run (Fabled pays 1.5× per floor).`;
     else verdict+=` It also reaches the highest floors.`;
     const fewRuns=rows.some(x=>x.n<15)?` <small>Some teams have fewer than 15 runs, so small differences may be noise.</small>`:'';
-    return`<section class="compare-teams"><div class="ct-head"><span>WHICH TEAM IS WORTH IT?</span><small>Per hour = all simulated runs' floors (or cards) / their total time. Restart time between runs not included. Luck bonuses are per run, at the median floor.${mixed?' Fabled Infinite results pay 1.5× cards and bonuses per floor.':''}</small></div><div class="ct-scroll"><table>${head}${body}</table></div><p class="ct-verdict">${verdict}${fewRuns}</p></section>`;
+    return`<section class="compare-teams"><div class="ct-head"><span>WHICH TEAM IS WORTH IT?</span></div><p class="ct-verdict">${verdict}${fewRuns}</p><div class="ct-scroll">${table(cols)}</div><details class="ct-more"${CT_moreOpen?' open':''}><summary>More: bad runs, cards per run, Infinite bonuses</summary><div class="ct-scroll">${table(more)}</div><p class="ct-note">Bonuses are per run, at the median floor.</p></details><p class="ct-note">Per hour uses every run's total time (restarts not counted).${mixed?' Fabled Infinite pays 1.5× cards and bonuses per floor.':''}</p></section>`;
   };
+  let CT_moreOpen=false;
+  root.addEventListener('click',e=>{if(e.target.closest?.('.ct-more > summary'))setTimeout(()=>{CT_moreOpen=!!root.querySelector('.ct-more')?.open},0)},true);
   const CT_decorate=()=>{
     root.querySelectorAll('.compare-teams').forEach(x=>x.remove());
     const grid=root.querySelector('.result-grid');if(!grid)return;
@@ -572,14 +576,16 @@ if(PATCH.compareTeams&&typeof window!=='undefined'&&typeof document!=='undefined
   // Wrap render after every other file has loaded, so this runs last.
   queueMicrotask(()=>{const CT_baseRender=render;render=function(){const out=CT_baseRender.apply(this,arguments);try{CT_decorate()}catch(e){console.error(e)}return out};try{CT_decorate()}catch(_){}});
   const CT_style=document.createElement('style');
-  CT_style.textContent=`.compare-teams{margin-top:14px;border:1px solid var(--line-soft,#283544);background:var(--surface-2,#0d131a);border-radius:12px;padding:12px}
-.ct-head span{display:block;color:#a8c8ce;font-size:10px;font-weight:850;letter-spacing:.1em}.ct-head small{color:#7f8fa0;font-size:11px}
-.ct-scroll{overflow-x:auto;margin-top:8px}.compare-teams table{width:100%;border-collapse:collapse;font-size:12px}
-.compare-teams th{color:#8ea0b2;font-weight:700;text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid var(--line-soft,#283544)}
+  CT_style.textContent=`.compare-teams{margin-top:14px;border:1px solid var(--line-soft,color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%)));background:var(--surface-2,color-mix(in oklab,#0d131a,color-mix(in oklab,var(--n5) 2%,var(--n0)) var(--th,0%)));border-radius:12px;padding:12px}
+.ct-head span{display:block;color:color-mix(in oklab,#a8c8ce,color-mix(in oklab,var(--n10) 47%,var(--n5)) var(--th,0%));font-size:10px;font-weight:850;letter-spacing:.1em}.ct-head small{color:color-mix(in oklab,#7f8fa0,color-mix(in oklab,var(--n5) 100%,var(--n0)) var(--th,0%));font-size:11px}
+.ct-scroll{overflow-x:auto;margin-top:8px}.compare-teams table{width:100%;border-collapse:collapse;font-size:13px}
+.compare-teams th{color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-weight:700;text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid var(--line-soft,color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%)))}
 .compare-teams th:first-child,.compare-teams td:first-child{text-align:left}
-.compare-teams td{color:#c3d0dc;text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid rgba(255,255,255,.05)}
-.compare-teams td small{display:block;color:#7f8fa0;font-size:10px}.compare-teams td small.ct-mode{color:#9fb0c2;font-weight:800}.compare-teams td small.ct-mode.fab{color:#ffd35a}.compare-teams td.ct-best{color:#7ee2a8;font-weight:800}
-.ct-verdict{margin:10px 0 0;color:#c3d0dc;font-size:12.5px;line-height:1.45}.ct-verdict small{color:#7f8fa0}`;
+.compare-teams td{color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid rgba(var(--hi-rgb,255,255,255),.05)}
+.compare-teams td small{display:block;color:color-mix(in oklab,#7f8fa0,color-mix(in oklab,var(--n5) 100%,var(--n0)) var(--th,0%));font-size:10px}.compare-teams td small.ct-mode{color:color-mix(in oklab,#9fb0c2,color-mix(in oklab,var(--n10) 30%,var(--n5)) var(--th,0%));font-weight:800}.compare-teams td small.ct-mode.fab{color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%))}.compare-teams tr.ct-win td{background:color-mix(in oklab,rgba(126,226,168,.07),color-mix(in oklab,color-mix(in oklab,var(--accent-pale) 7%,var(--accent)),transparent 93%) var(--th,0%))}.compare-teams tr.ct-win td:first-child{border-left:3px solid color-mix(in oklab,#7ee2a8,color-mix(in oklab,var(--accent-pale) 7%,var(--accent)) var(--th,0%))}.compare-teams tr.ct-win td:first-child b{color:color-mix(in oklab,#7ee2a8,color-mix(in oklab,var(--accent-pale) 7%,var(--accent)) var(--th,0%))}
+.ct-verdict{margin:8px 0 0;color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));font-size:13px;line-height:1.45}.ct-verdict small{color:color-mix(in oklab,#7f8fa0,color-mix(in oklab,var(--n5) 100%,var(--n0)) var(--th,0%))}
+.ct-more{margin-top:10px}.ct-more>summary{cursor:pointer;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:11px;font-weight:800}.ct-more>summary:hover{color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%))}
+.ct-note{margin:8px 0 0;color:color-mix(in oklab,#7f8fa0,color-mix(in oklab,var(--n5) 100%,var(--n0)) var(--th,0%));font-size:11px}`;
   document.head.appendChild(CT_style);
 }
 
@@ -601,7 +607,7 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
     return[...BAN_PRESET_visible(state.banPresets[p])];
   };
   const TB_used={};
-  const TB_slot=p=>{const n=typeof BANLIB_slotName==='function'?BANLIB_slotName(p):'';return n?`Ban ${p+1} · ${n}`:`Ban ${p+1}`};const TB_label=i=>{const p=TB_get(i);return p===null?'Shared':TB_slot(p)};
+  const TB_slot=p=>{const n=typeof BANLIB_slotName==='function'?BANLIB_slotName(p):'';return n?`Ban ${p+1}: ${n}`:`Ban ${p+1}`};const TB_label=i=>{const p=TB_get(i);return p===null?'Shared':TB_slot(p)};
   queueMicrotask(()=>{
     if(typeof PARALLEL_runTeam==='function'){const base=PARALLEL_runTeam;PARALLEL_runTeam=function(payload,onProgress){const ti=payload&&payload.teamIndex;if(Number.isInteger(ti)){const b=TB_bansFor(ti);TB_used[ti]={label:TB_label(ti),bans:b};payload={...payload,bans:b}}return base.call(this,payload,onProgress)}}
     if(typeof PROGRESS_runTeamWorkers==='function'){const base=PROGRESS_runTeamWorkers;PROGRESS_runTeamWorkers=function(workers,o){if(o&&Number.isInteger(o.ti)){const b=TB_bansFor(o.ti);TB_used[o.ti]={label:TB_label(o.ti),bans:b};o={...o,bans:b}}return base.call(this,workers,o)}}
@@ -629,16 +635,25 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
     });
     // Result cards: show the ban list each result was simulated with.
     const cards=[...root.querySelectorAll('.result-card')],withRes=state.teams.map((t,i)=>t.result?i:-1).filter(i=>i>=0);
-    cards.forEach((c,k)=>{c.querySelector('.tb-used')?.remove();const u=TB_used[withRes[k]];if(u)c.querySelector('.result-head')?.insertAdjacentHTML('beforeend',`<small class="tb-used" title="${esc(u.bans.join(', '))}">Bans: ${u.label} · ${u.bans.length}</small>`)});
+    cards.forEach((c,k)=>{c.querySelector('.tb-used')?.remove();const u=TB_used[withRes[k]];if(u)c.querySelector('.result-head')?.insertAdjacentHTML('beforeend',`<small class="tb-used" title="${esc(u.bans.join(', '))}">Bans: ${u.label} (${u.bans.length})</small>`)});
   }
   const TB_style=document.createElement('style');
-  TB_style.textContent=`.tb-wrap{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#8ea0b2;margin-right:6px}.tb-wrap select{background:var(--surface-3,#111821);color:#c3d0dc;border:1px solid var(--line-soft,#283544);border-radius:7px;padding:3px 6px;font-size:11px}
-.tb-tag{display:block;color:#ffd35a;font-size:9px;font-weight:700}.tb-used{display:block;color:#8ea0b2;font-size:10.5px;margin-top:2px}`;
+  TB_style.textContent=`.tb-wrap{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));margin-right:6px}.tb-wrap select{background:var(--surface-3,color-mix(in oklab,#111821,color-mix(in oklab,var(--n5) 7%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));border:1px solid var(--line-soft,color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%)));border-radius:7px;padding:3px 6px;font-size:11px}
+.tb-tag{display:block;color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%));font-size:9px;font-weight:700}.tb-used{display:block;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:10.5px;margin-top:2px}`;
   document.head.appendChild(TB_style);
 }
 
 // 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
 PATCH.updateLog=[
+  {v:'0.7',items:[
+    "New Settings button next to the update log: pick a theme, a Compact layout or Large text (saved in your browser)",
+    "7 themes: Slate (original), Castle, Abyss, Frost, Ember, Verdant and Parchment (light mode)"
+  ]},
+  {v:'0.6.1',items:[
+    "Card target: skins now use 1 in 10,000 every time the base card drops (was 1 in 9,000)",
+    "Easier to read team comparison: 4 main columns, the best team's row highlighted, and the extra columns (bad runs, cards per run, bonuses) under \"More\"",
+    "Card target: results now come first, and your stats sit in a \"Your stats\" section you can fold away"
+  ]},
   {v:'0.6',items:[
     "New Card target panel (under the results): enter your stats, weather and a card to see which team and mode (Normal or Fabled) gets it fastest",
     "Team comparison now shows every Infinite bonus (Luck, Shiny, Awakened, Corrupted, Void), not just Void Luck",
@@ -690,7 +705,7 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!==
   const UL_decorate=()=>{
     const h=document.querySelector('#app header.topbar, header.topbar');
     if(!h||h.querySelector('.ul-btn'))return;
-    const b=document.createElement('button');b.type='button';b.className='ul-btn';b.textContent=`Update log · ${PATCH.updateLog[0].v}`;
+    const b=document.createElement('button');b.type='button';b.className='ul-btn';b.textContent=`Update log v${PATCH.updateLog[0].v}`;
     b.addEventListener('click',UL_open);h.appendChild(b);
   };
   queueMicrotask(()=>{
@@ -700,13 +715,13 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!==
   });
   const st=document.createElement('style');
   st.textContent=`header.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.ul-btn{background:var(--surface-3,#111821);color:#c3d0dc;border:1px solid var(--line-soft,#283544);border-radius:9px;padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap}
-.ul-btn:hover{border-color:#ffd35a;color:#ffd35a}
+.ul-btn{background:var(--surface-3,color-mix(in oklab,#111821,color-mix(in oklab,var(--n5) 7%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));border:1px solid var(--line-soft,color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%)));border-radius:9px;padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap}
+.ul-btn:hover{border-color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%));color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%))}
 .ul-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:70px 14px;z-index:9999}
-.ul-box{background:#121a23;border:1px solid #283544;border-radius:12px;max-width:560px;width:100%;max-height:75vh;overflow:auto;padding:14px 18px;color:#c3d0dc;font-size:13.5px;line-height:1.45}
-.ul-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.ul-top b{font-size:15px;color:#fff}
-.ul-x{background:none;border:0;color:#8ea0b2;font-size:22px;cursor:pointer;line-height:1}
-.ul-box h3{margin:10px 0 4px;font-size:13px;color:#ffd35a;letter-spacing:.04em}.ul-ver{border-top:1px solid #223041;padding:6px 0}.ul-ver:first-of-type{border-top:0}.ul-ver summary{cursor:pointer;font-weight:700;font-size:13px;color:#ffd35a;letter-spacing:.04em;list-style:none;display:flex;align-items:center;gap:8px}.ul-ver summary::-webkit-details-marker{display:none}.ul-ver summary::before{content:'▸';color:#7f93a8;transition:transform .15s}.ul-ver[open] summary::before{transform:rotate(90deg)}.ul-ver summary small{font-weight:400;color:#7f93a8;letter-spacing:0}.ul-ver ul{margin:6px 0 2px}.ul-box ul{margin:0;padding-left:18px}.ul-box li{margin:4px 0}`;
+.ul-box{background:color-mix(in oklab,#121a23,color-mix(in oklab,var(--n5) 8%,var(--n0)) var(--th,0%));border:1px solid color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%));border-radius:12px;max-width:560px;width:100%;max-height:75vh;overflow:auto;padding:14px 18px;color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));font-size:13.5px;line-height:1.45}
+.ul-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.ul-top b{font-size:15px;color:color-mix(in oklab,#fff,color-mix(in oklab,var(--n10) 100%,var(--n5)) var(--th,0%))}
+.ul-x{background:none;border:0;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:22px;cursor:pointer;line-height:1}
+.ul-box h3{margin:10px 0 4px;font-size:13px;color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%));letter-spacing:.04em}.ul-ver{border-top:1px solid color-mix(in oklab,#223041,color-mix(in oklab,var(--n5) 28%,var(--n0)) var(--th,0%));padding:6px 0}.ul-ver:first-of-type{border-top:0}.ul-ver summary{cursor:pointer;font-weight:700;font-size:13px;color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%));letter-spacing:.04em;list-style:none;display:flex;align-items:center;gap:8px}.ul-ver summary::-webkit-details-marker{display:none}.ul-ver summary::before{content:'▸';color:color-mix(in oklab,#7f93a8,color-mix(in oklab,var(--n10) 3%,var(--n5)) var(--th,0%));transition:transform .15s}.ul-ver[open] summary::before{transform:rotate(90deg)}.ul-ver summary small{font-weight:400;color:color-mix(in oklab,#7f93a8,color-mix(in oklab,var(--n10) 3%,var(--n5)) var(--th,0%));letter-spacing:0}.ul-ver ul{margin:6px 0 2px}.ul-box ul{margin:0;padding-left:18px}.ul-box li{margin:4px 0}`;
   document.head.appendChild(st);
 }
 

@@ -1,0 +1,59 @@
+/* #77 themes: Slate keeps the original colours (--th:0%). Every other theme sets --th:100% so hard-coded
+   colours mix onto its own neutral ramp (--n0 dark / --n5 mid / --n10 light) and accent ramp.
+   Parchment is the light theme: its ramps run the other way, --dk darkens bright colours and --lt lightens dark tints. */
+:root{--th:0%;--n0:#0a1119;--n5:#7f8fa0;--n10:#ffffff;--ink:#000;--hi-rgb:255,255,255}
+html{background:var(--bg);color:var(--text)}
+
+[data-theme="castle"]{--th:100%;--n0:#0f0b07;--n5:#a08f74;--n10:#fff6e4}
+
+[data-theme="abyss"]{--th:100%;--n0:#0c0912;--n5:#8f84a3;--n10:#fbf8ff;
+--bg:#120e1a;--panel:#1c1628;--line:#3d3352;--text:#efeaf7;--muted:#a79cba;--accent:#b892ff;--accent-soft:rgba(184,146,255,.14);--accent-rgb:184,146,255;--accent-line:#6b55a0;--accent-line-soft:#4e3f72;--accent-deep:#2c2145;--accent-text:#e5d8ff;--accent-pale:#f3edff;--surface-1:#16111f;--surface-2:#191324;--surface-3:#1d1629;--surface-5:#231b31;--surface-hover:#2c2240;--surface-tooltip:#140f1c;--surface-portrait:#2b2240;--line-strong:#4b3f63;--line-card:#3a304d;--line-inner:#362d48;--line-metric:#3d3352;--panel-grad-top:rgba(34,27,48,.97);--panel-grad-bottom:rgba(25,19,36,.97)}
+[data-theme="abyss"] body{background:radial-gradient(circle at 72% -10%,rgba(150,96,255,.18),transparent 34%),radial-gradient(circle at 12% 40%,rgba(90,50,160,.12),transparent 30%),var(--bg)}
+
+[data-theme="frost"]{--th:100%;--n0:#08101a;--n5:#86a3bd;--n10:#f4faff;
+--bg:#0f1721;--panel:#17222f;--line:#344a60;--text:#eef6fd;--muted:#9fb5c9;--accent:#8fd3ff;--accent-soft:rgba(143,211,255,.14);--accent-rgb:143,211,255;--accent-line:#4a7ea3;--accent-line-soft:#3b6180;--accent-deep:#1b3448;--accent-text:#d5efff;--accent-pale:#eef8ff;--surface-1:#121b26;--surface-2:#15202c;--surface-3:#182432;--surface-5:#1c2a3a;--surface-hover:#243548;--surface-tooltip:#111a24;--surface-portrait:#22344a;--line-strong:#41596f;--line-card:#30455a;--line-inner:#2d4155;--line-metric:#344a60;--panel-grad-top:rgba(28,41,56,.97);--panel-grad-bottom:rgba(21,32,44,.97)}
+[data-theme="frost"] body{background:radial-gradient(circle at 72% -10%,rgba(150,215,255,.2),transparent 36%),radial-gradient(circle at 15% 34%,rgba(200,235,255,.07),transparent 30%),var(--bg)}
+
+[data-theme="ember"]{--th:100%;--n0:#0e0807;--n5:#a38a82;--n10:#fff5f0;
+--bg:#160f0d;--panel:#221714;--line:#4f3630;--text:#f8ece7;--muted:#b9a198;--accent:#ff8a5c;--accent-soft:rgba(255,138,92,.14);--accent-rgb:255,138,92;--accent-line:#a3543a;--accent-line-soft:#76402e;--accent-deep:#47231a;--accent-text:#ffd5c4;--accent-pale:#fff0e9;--surface-1:#1a1210;--surface-2:#1d1411;--surface-3:#221814;--surface-5:#2a1d18;--surface-hover:#35241e;--surface-tooltip:#170f0d;--surface-portrait:#36241e;--line-strong:#5e4139;--line-card:#4a322c;--line-inner:#432e28;--line-metric:#4f3630;--panel-grad-top:rgba(43,29,24,.97);--panel-grad-bottom:rgba(30,20,17,.97)}
+[data-theme="ember"] body{background:radial-gradient(circle at 72% -10%,rgba(255,110,60,.17),transparent 34%),radial-gradient(circle at 12% 95%,rgba(200,60,30,.1),transparent 34%),var(--bg)}
+
+[data-theme="verdant"]{--th:100%;--n0:#08100c;--n5:#84a090;--n10:#f3fbf5;
+--bg:#0f1512;--panel:#17211b;--line:#344a3d;--text:#edf7f0;--muted:#a0b7a8;--accent:#9be37a;--accent-soft:rgba(155,227,122,.14);--accent-rgb:155,227,122;--accent-line:#55894a;--accent-line-soft:#41663a;--accent-deep:#1f3a1c;--accent-text:#d9f6cb;--accent-pale:#f0fbea;--surface-1:#121a15;--surface-2:#151e18;--surface-3:#18231c;--surface-5:#1d2a22;--surface-hover:#25362b;--surface-tooltip:#111813;--surface-portrait:#24352a;--line-strong:#425a4b;--line-card:#30463a;--line-inner:#2d4135;--line-metric:#344a3d;--panel-grad-top:rgba(28,40,32,.97);--panel-grad-bottom:rgba(21,30,24,.97)}
+[data-theme="verdant"] body{background:radial-gradient(circle at 72% -10%,rgba(130,220,110,.14),transparent 34%),radial-gradient(circle at 15% 34%,rgba(60,140,90,.1),transparent 30%),var(--bg)}
+
+[data-theme="parchment"]{--th:100%;--n0:#fffdf7;--n5:#8a7d66;--n10:#1e1810;--ink:#1e1810;--hi-rgb:70,50,20;--dk:45%;--lt:84%;color-scheme:light;
+--bg:#f1e9d8;--panel:#fbf6ea;--line:#d3c4a4;--text:#2b2418;--muted:#6f6350;--accent:#9a6418;--accent-soft:rgba(154,100,24,.12);--accent-rgb:154,100,24;--accent-line:#b9905a;--accent-line-soft:#d2b98e;--accent-deep:#efe0c2;--accent-text:#6b4510;--accent-pale:#3d2708;--surface-1:#f7f0e1;--surface-2:#f9f3e6;--surface-3:#f2e9d6;--surface-5:#ece1ca;--surface-hover:#e5d8bc;--surface-tooltip:#fffaf0;--surface-portrait:#e8dcc3;--line-strong:#c2b08c;--line-card:#d6c7a9;--line-inner:#dccfb4;--line-metric:#d3c4a4;--panel-grad-top:rgba(252,248,238,.98);--panel-grad-bottom:rgba(246,239,224,.98)}
+[data-theme="parchment"] body{background:radial-gradient(circle at 72% -10%,rgba(214,170,90,.22),transparent 36%),radial-gradient(circle at 12% 40%,rgba(180,140,80,.1),transparent 30%),var(--bg)}
+[data-theme="parchment"] input,[data-theme="parchment"] select{color-scheme:light}
+
+/* Density: Compact tightens spacing so more fits on screen. */
+[data-density="compact"] .shell{padding:16px 0 18px;width:min(1680px,calc(100% - 24px))}
+[data-density="compact"] .topbar{padding-bottom:12px}
+[data-density="compact"] .team-tabs{padding:10px 2px 8px;gap:5px}
+[data-density="compact"] .team-tabs button{padding:6px 9px}
+[data-density="compact"] .workspace{gap:8px}
+[data-density="compact"] .panel-head{padding:12px 14px 9px}
+[data-density="compact"] .team-list{padding:6px;gap:5px}
+[data-density="compact"] .team-row{padding:6px;gap:8px}
+[data-density="compact"] .loadout-settings{padding:9px;gap:7px}
+[data-density="compact"] .setting-card{padding:8px}
+[data-density="compact"] .simulation-body{padding:9px}
+[data-density="compact"] .sim-field{margin-top:8px}
+[data-density="compact"] .sim-field input,[data-density="compact"] .sim-field select,[data-density="compact"] .search{padding:7px 9px}
+[data-density="compact"] .run-options button{padding:6px 9px}
+[data-density="compact"] .sim-actions{margin-top:9px}
+[data-density="compact"] .sim-actions button{padding:9px 10px}
+[data-density="compact"] .toggle-row,[data-density="compact"] .depth-ban-box{padding:7px;margin-top:7px}
+[data-density="compact"] .library-list button{padding:5px}
+[data-density="compact"] .results-panel{margin-top:9px}
+[data-density="compact"] .results-title{padding:11px 14px}
+[data-density="compact"] .result-grid{padding:8px;gap:7px}
+[data-density="compact"] .result-card{padding:9px}
+[data-density="compact"] .result-metrics{margin-top:8px}
+[data-density="compact"] .result-metrics div{padding:7px}
+[data-density="compact"] .compare-teams,[data-density="compact"] .card-target{padding:9px;margin-top:9px}
+[data-density="compact"] .compare-teams td,[data-density="compact"] .compare-teams th,[data-density="compact"] .card-target td,[data-density="compact"] .card-target th{padding:4px 7px}
+
+/* Text size: Large scales the whole calc up a step. */
+[data-text="large"] .shell{zoom:1.12}

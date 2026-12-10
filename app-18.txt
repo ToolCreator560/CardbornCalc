@@ -88,7 +88,7 @@ function BAN_PRESET_decorate(){
   const limit=BAN_PRESET_limit(),wrap=document.createElement('div');wrap.className='depth-ban-layouts tower-ban-presets';wrap.dataset.banPresets='';
   wrap.innerHTML=`<div class="depth-ban-layout-tabs">${state.banPresets.map((raw,i)=>{const p=BAN_PRESET_normalize(raw),count=BAN_PRESET_visible(p).length,hidden=!state.experimentalBans&&p.bans.length>BAN_PRESET_visible(p).length;return`<button type="button" data-ban-preset="${i}" class="${state.activeBanPreset===i?'on':''}" ${hidden?`title="${p.bans.length} total bans saved; ${BAN_PRESET_visible(p).length} active with the current slot limit"`:''}><span>Ban ${i+1}</span><small>${count}/${limit}${hidden?' +':''}</small></button>`}).join('')}</div><div class="depth-ban-layout-actions"><button type="button" data-ban-preset-export>Export Bans</button><button type="button" data-ban-preset-import>Import Bans</button></div>`;
   const head=box.querySelector('.depth-ban-head');box.insertBefore(wrap,head||box.firstChild);
-  const title=head?.querySelector('span');if(title)title.textContent=`Infinite Tower bans · Ban ${state.activeBanPreset+1}`;
+  const title=head?.querySelector('span');if(title)title.textContent=`Infinite Tower bans: Ban ${state.activeBanPreset+1}`;
 }
 
 const BAN_PRESET_baseRender=render;
@@ -133,16 +133,16 @@ document.addEventListener('click',e=>{
 
 const BAN_PRESET_style=document.createElement('style');
 BAN_PRESET_style.textContent=`
-.tower-ban-presets{display:grid;gap:7px;margin:0 0 10px;padding:0 0 9px;border-bottom:1px solid var(--line-inner,rgba(255,255,255,.08))}
+.tower-ban-presets{display:grid;gap:7px;margin:0 0 10px;padding:0 0 9px;border-bottom:1px solid var(--line-inner,rgba(var(--hi-rgb,255,255,255),.08))}
 .tower-ban-presets .depth-ban-layout-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-.tower-ban-presets .depth-ban-layout-tabs button{min-width:0;border:1px solid var(--line-soft,#2b3949);background:var(--surface-3,#171e27);color:#8290a1;border-radius:8px;padding:7px 5px;cursor:pointer}
+.tower-ban-presets .depth-ban-layout-tabs button{min-width:0;border:1px solid var(--line-soft,color-mix(in oklab,#2b3949,color-mix(in oklab,var(--n5) 35%,var(--n0)) var(--th,0%)));background:var(--surface-3,color-mix(in oklab,#171e27,color-mix(in oklab,var(--n5) 12%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#8290a1,color-mix(in oklab,var(--n10) 1%,var(--n5)) var(--th,0%));border-radius:8px;padding:7px 5px;cursor:pointer}
 .tower-ban-presets .depth-ban-layout-tabs button span{display:block;font-size:8px;font-weight:800}
-.tower-ban-presets .depth-ban-layout-tabs button small{display:block;color:#627184;font-size:7px;margin-top:2px}
-.tower-ban-presets .depth-ban-layout-tabs button.on{border-color:var(--accent-line,#5b8790);background:var(--accent-soft,rgba(90,135,145,.12));color:var(--accent-text-strong,#d5e4e7)}
-.tower-ban-presets .depth-ban-layout-tabs button.on small{color:var(--accent,#7eb4bd)}
+.tower-ban-presets .depth-ban-layout-tabs button small{display:block;color:color-mix(in oklab,#627184,color-mix(in oklab,var(--n5) 79%,var(--n0)) var(--th,0%));font-size:7px;margin-top:2px}
+.tower-ban-presets .depth-ban-layout-tabs button.on{border-color:var(--accent-line,color-mix(in oklab,#5b8790,color-mix(in oklab,var(--accent) 53%,var(--accent-deep)) var(--th,0%)));background:var(--accent-soft,color-mix(in oklab,rgba(90,135,145,.12),color-mix(in oklab,color-mix(in oklab,var(--accent) 53%,var(--accent-deep)),transparent 88%) var(--th,0%)));color:var(--accent-text-strong,color-mix(in oklab,#d5e4e7,color-mix(in oklab,var(--n10) 74%,var(--n5)) var(--th,0%)))}
+.tower-ban-presets .depth-ban-layout-tabs button.on small{color:var(--accent,color-mix(in oklab,#7eb4bd,color-mix(in oklab,var(--accent) 82%,var(--accent-deep)) var(--th,0%)))}
 .tower-ban-presets .depth-ban-layout-actions{display:flex;gap:5px;justify-content:flex-end}
-.tower-ban-presets .depth-ban-layout-actions button{border:1px solid var(--line-soft,#2b3949);background:var(--surface-2,#1b232d);color:#8b99aa;border-radius:7px;padding:5px 7px;font-size:8px;cursor:pointer}
-.tower-ban-presets .depth-ban-layout-actions button:hover{border-color:var(--accent-line,#5b8790);color:var(--accent-text-strong,#d5e4e7)}
+.tower-ban-presets .depth-ban-layout-actions button{border:1px solid var(--line-soft,color-mix(in oklab,#2b3949,color-mix(in oklab,var(--n5) 35%,var(--n0)) var(--th,0%)));background:var(--surface-2,color-mix(in oklab,#1b232d,color-mix(in oklab,var(--n5) 17%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#8b99aa,color-mix(in oklab,var(--n10) 10%,var(--n5)) var(--th,0%));border-radius:7px;padding:5px 7px;font-size:8px;cursor:pointer}
+.tower-ban-presets .depth-ban-layout-actions button:hover{border-color:var(--accent-line,color-mix(in oklab,#5b8790,color-mix(in oklab,var(--accent) 53%,var(--accent-deep)) var(--th,0%)));color:var(--accent-text-strong,color-mix(in oklab,#d5e4e7,color-mix(in oklab,var(--n10) 74%,var(--n5)) var(--th,0%)))}
 @media(max-width:560px){.tower-ban-presets .depth-ban-layout-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.tower-ban-presets .depth-ban-layout-tabs button{min-height:42px}.tower-ban-presets .depth-ban-layout-actions{display:grid;grid-template-columns:1fr 1fr}.tower-ban-presets .depth-ban-layout-actions button{min-height:38px;font-size:9px}}
 `;
 document.head.appendChild(BAN_PRESET_style);

@@ -23,7 +23,7 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof result==='
           const isK=!!k&&(n===k||LL_base(n)===kb),src=LL_pic(n);
           return`<span class="ll-card${isK?' killer':''}" title="${esc(n)}">${src?`<img src="${esc(src)}" alt="" loading="lazy">`:`<em>${esc(LL_init(n))}</em>`}${isK?'<b class="ll-skull">☠</b>':''}</span>`;
         }).join('');
-        return`<div class="ll-row" role="button" tabindex="0" data-debug-team="${i}" data-debug-run="${j}" title="Open this battle"><div class="ll-floor">Floor ${x.death} <small>· Run ${j+1}</small></div><div class="ll-cards">${cards}</div><div class="ll-by">${k?'Defeated by: '+esc(k):'Defeated'}</div></div>`;
+        return`<div class="ll-row" role="button" tabindex="0" data-debug-team="${i}" data-debug-run="${j}" title="Open this battle"><div class="ll-floor">Floor ${x.death} <small>Run ${j+1}</small></div><div class="ll-cards">${cards}</div><div class="ll-by">${k?'Defeated by: '+esc(k):'Defeated'}</div></div>`;
       }).join('');
       block+=`<div class="ll-box"><div class="ll-title">Recent Losses</div>${rows||'<div class="ll-none">No losses in these runs.</div>'}</div>`;
     }
@@ -43,19 +43,19 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof result==='
 .ll-wrap{margin-top:12px}
 .ll-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;opacity:.85;cursor:pointer}
 .ll-toggle small{opacity:.6;text-transform:uppercase;letter-spacing:.05em;font-size:10px}
-.ll-box{margin-top:8px;width:100%;max-width:340px;box-sizing:border-box;background:#1f2126;border:1px solid #2c2f36;border-radius:10px;padding:10px;max-height:420px;overflow:auto}
-.ll-title{font-weight:800;font-size:18px;color:#fff;margin:0 2px 8px}
-.ll-row{background:#2a2d33;border-radius:8px;padding:7px 9px;margin-bottom:7px;cursor:pointer;transition:background .15s}
-.ll-row:hover,.ll-row:focus{background:#33373e;outline:none}
-.ll-floor{color:#ff7272;font-weight:800;font-size:15px}
-.ll-floor small{color:#c98a8a;font-weight:600;font-size:11px}
+.ll-box{margin-top:8px;width:100%;max-width:340px;box-sizing:border-box;background:color-mix(in oklab,#1f2126,color-mix(in oklab,var(--n5) 16%,var(--n0)) var(--th,0%));border:1px solid color-mix(in oklab,#2c2f36,color-mix(in oklab,var(--n5) 28%,var(--n0)) var(--th,0%));border-radius:10px;padding:10px;max-height:420px;overflow:auto}
+.ll-title{font-weight:800;font-size:18px;color:color-mix(in oklab,#fff,color-mix(in oklab,var(--n10) 100%,var(--n5)) var(--th,0%));margin:0 2px 8px}
+.ll-row{background:color-mix(in oklab,#2a2d33,color-mix(in oklab,var(--n5) 26%,var(--n0)) var(--th,0%));border-radius:8px;padding:7px 9px;margin-bottom:7px;cursor:pointer;transition:background .15s}
+.ll-row:hover,.ll-row:focus{background:color-mix(in oklab,#33373e,color-mix(in oklab,var(--n5) 34%,var(--n0)) var(--th,0%));outline:none}
+.ll-floor{color:color-mix(in oklab,#ff7272,var(--ink) var(--dk,0%));font-weight:800;font-size:15px}
+.ll-floor small{color:color-mix(in oklab,#c98a8a,var(--ink) var(--dk,0%));font-weight:600;font-size:11px}
 .ll-cards{display:flex;gap:6px;margin:6px 0}
-.ll-card{position:relative;width:44px;height:52px;border-radius:6px;overflow:hidden;background:#3a3d44;border:2px solid #3f434b;display:flex;align-items:center;justify-content:center;flex:none}
+.ll-card{position:relative;width:44px;height:52px;border-radius:6px;overflow:hidden;background:color-mix(in oklab,#3a3d44,color-mix(in oklab,var(--n5) 40%,var(--n0)) var(--th,0%));border:2px solid color-mix(in oklab,#3f434b,color-mix(in oklab,var(--n5) 44%,var(--n0)) var(--th,0%));display:flex;align-items:center;justify-content:center;flex:none}
 .ll-card img{width:100%;height:100%;object-fit:cover;display:block}
-.ll-card em{font-style:normal;font-size:12px;font-weight:700;color:#cfd3da}
-.ll-card.killer{border-color:#ff4a4a;box-shadow:0 0 0 1px #ff4a4a}
-.ll-skull{position:absolute;top:1px;right:2px;font-size:12px;line-height:1;color:#fff;text-shadow:0 0 3px #000}
-.ll-by{color:#ff6b6b;font-weight:700;font-size:13px}
+.ll-card em{font-style:normal;font-size:12px;font-weight:700;color:color-mix(in oklab,#cfd3da,color-mix(in oklab,var(--n10) 62%,var(--n5)) var(--th,0%))}
+.ll-card.killer{border-color:color-mix(in oklab,#ff4a4a,var(--ink) var(--dk,0%));box-shadow:0 0 0 1px color-mix(in oklab,#ff4a4a,var(--ink) var(--dk,0%))}
+.ll-skull{position:absolute;top:1px;right:2px;font-size:12px;line-height:1;color:color-mix(in oklab,#fff,color-mix(in oklab,var(--n10) 100%,var(--n5)) var(--th,0%));text-shadow:0 0 3px #000}
+.ll-by{color:color-mix(in oklab,#ff6b6b,var(--ink) var(--dk,0%));font-weight:700;font-size:13px}
 .ll-none{opacity:.7;font-size:13px}`;
   document.head.appendChild(st);
 }

@@ -1,0 +1,71 @@
+
+// #77 settings: a "Settings" button next to the update log opens a small panel with Theme (7 colour schemes),
+// Density (Comfortable / Compact) and Text size (Normal / Large). Saved in localStorage cbt-settings-v1 and applied
+// before first paint by index.html and kept by branding.js. Palettes live in themes.css.
+(function(){
+if(typeof window==='undefined'||typeof document==='undefined'||window.__settings)return;window.__settings=true;
+const ST_KEY='cbt-settings-v1';
+const ST_THEMES=[
+  ['slate','Slate','Cool blue-grey (original)',['#14191f','#1c232c','#87d8ca']],
+  ['castle','Castle','Warm brown and gold',['#15110c','#221c14','#c8a765']],
+  ['abyss','Abyss','Deep purple and violet',['#120e1a','#1c1628','#b892ff']],
+  ['frost','Frost','Icy blue and white',['#0f1721','#17222f','#8fd3ff']],
+  ['ember','Ember','Dark red and orange',['#160f0d','#221714','#ff8a5c']],
+  ['verdant','Verdant','Dark green and lime',['#0f1512','#17211b','#9be37a']],
+  ['parchment','Parchment','Light: cream and ink',['#f1e9d8','#fbf6ea','#9a6418']]
+];
+const ST_OPTS={density:[['comfortable','Comfortable'],['compact','Compact']],text:[['normal','Normal'],['large','Large']]};
+let S={theme:'slate',density:'comfortable',text:'normal'};
+try{S={...S,...JSON.parse(localStorage.getItem(ST_KEY)||'{}')}}catch(_){}
+if(!ST_THEMES.some(t=>t[0]===S.theme))S.theme='slate';
+const ST_apply=()=>{const d=document.documentElement.dataset;d.theme=S.theme;d.density=S.density;d.text=S.text};
+const ST_save=()=>{try{localStorage.setItem(ST_KEY,JSON.stringify(S))}catch(_){}};
+ST_apply();
+const ST_close=()=>document.querySelector('.st-overlay')?.remove();
+const ST_body=()=>`<div class="st-top"><b>Settings</b><button type="button" class="st-x" aria-label="Close">×</button></div>
+<h4>Theme</h4><div class="st-themes">${ST_THEMES.map(([k,n,d,[bg,pn,ac]])=>`<button type="button" data-st-theme="${k}" class="${S.theme===k?'on':''}"><span class="st-sw" style="background:${bg}"><i style="background:${pn}"></i><i style="background:${ac}"></i></span><b>${n}</b><small>${d}</small></button>`).join('')}</div>
+${Object.entries(ST_OPTS).map(([k,opts])=>`<h4>${k==='density'?'Density':'Text size'}</h4><div class="st-seg">${opts.map(([v,n])=>`<button type="button" data-st-${k}="${v}" class="${S[k]===v?'on':''}">${n}</button>`).join('')}</div>`).join('')}
+<p class="st-note">Saved in this browser only.</p>`;
+const ST_open=()=>{
+  ST_close();
+  const o=document.createElement('div');o.className='st-overlay';
+  o.innerHTML=`<div class="st-box" role="dialog" aria-label="Settings">${ST_body()}</div>`;
+  o.addEventListener('click',e=>{
+    if(e.target===o||e.target.closest('.st-x'))return ST_close();
+    const b=e.target.closest('button');if(!b)return;
+    const t=b.dataset.stTheme,dn=b.dataset.stDensity,tx=b.dataset.stText;
+    if(t)S.theme=t;else if(dn)S.density=dn;else if(tx)S.text=tx;else return;
+    ST_save();ST_apply();o.querySelector('.st-box').innerHTML=ST_body();
+  });
+  document.body.appendChild(o);
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')ST_close()});
+const ST_decorate=()=>{
+  const h=document.querySelector('#app header.topbar, header.topbar');if(!h)return;
+  let w=h.querySelector('.st-wrap');
+  if(!w){w=document.createElement('div');w.className='st-wrap';const b=document.createElement('button');b.type='button';b.className='st-btn';b.innerHTML='<span aria-hidden="true">⚙</span> Settings';b.addEventListener('click',ST_open);w.appendChild(b);h.appendChild(w)}
+  const ul=h.querySelector(':scope > .ul-btn');if(ul)w.appendChild(ul);
+};
+queueMicrotask(()=>{queueMicrotask(()=>{const base=render;render=function(){const out=base.apply(this,arguments);try{ST_decorate()}catch(e){console.error(e)}return out};try{ST_decorate()}catch(_){}})});
+const st=document.createElement('style');
+st.textContent=`.st-wrap{display:flex;gap:8px;align-items:center}
+.st-btn{background:var(--surface-3);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap}
+.st-btn:hover{border-color:var(--accent);color:var(--accent)}.st-btn span{font-size:13px}
+.st-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:70px 14px;z-index:9999}
+.st-box{background:var(--panel);border:1px solid var(--line);border-radius:12px;max-width:560px;width:100%;max-height:80vh;overflow:auto;padding:14px 18px;color:var(--text);font-size:13px}
+.st-top{display:flex;justify-content:space-between;align-items:center}.st-top b{font-size:15px}
+.st-x{background:none;border:0;color:var(--muted);font-size:22px;cursor:pointer;line-height:1}
+.st-box h4{margin:14px 0 7px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.st-themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.st-themes button{display:grid;grid-template-columns:34px 1fr;grid-template-rows:auto auto;column-gap:9px;align-items:center;text-align:left;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:8px;cursor:pointer;color:var(--text)}
+.st-themes button.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.st-sw{grid-row:span 2;width:34px;height:34px;border-radius:8px;display:flex;align-items:flex-end;gap:3px;padding:5px;box-sizing:border-box;border:1px solid rgba(128,128,128,.35)}
+.st-sw i{flex:1;height:12px;border-radius:3px}
+.st-themes b{font-size:13px}.st-themes small{font-size:11px;color:var(--muted)}
+.st-seg{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.st-seg button{border:0;background:transparent;color:var(--muted);border-radius:7px;padding:7px 14px;font-size:12px;font-weight:700;cursor:pointer}
+.st-seg button.on{background:var(--surface-hover);color:var(--accent-pale)}
+.st-note{margin:14px 0 2px;color:var(--muted);font-size:11px}
+@media(max-width:760px){.st-btn{padding:6px 9px}.st-themes{grid-template-columns:1fr 1fr}}`;
+document.head.appendChild(st);
+})();

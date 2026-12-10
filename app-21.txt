@@ -64,13 +64,13 @@ const HPLOG_style=document.createElement('style');
 HPLOG_style.textContent=`
 .dbg-fighter-top span,.dbg-fighter-atk{text-transform:uppercase}
 .dbg-event-hp-list{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px}
-.dbg-event-hp{min-width:0;border:1px solid rgba(255,255,255,.08);background:#111820;border-radius:8px;padding:7px 9px}
+.dbg-event-hp{min-width:0;border:1px solid rgba(var(--hi-rgb,255,255,255),.08);background:color-mix(in oklab,#111820,color-mix(in oklab,var(--n5) 7%,var(--n0)) var(--th,0%));border-radius:8px;padding:7px 9px}
 .dbg-event-hp>div{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
-.dbg-event-hp b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#dce6ee;font-size:8px}
-.dbg-event-hp span{flex:0 0 auto;color:#8a99a8;font-size:7px;text-transform:uppercase}
-.dbg-event-hp>i{display:block;height:5px;border-radius:99px;background:#202a34;overflow:hidden}
-.dbg-event-hp>i>em{display:block;height:100%;border-radius:inherit;background:#74ad9a}
-.dbg-event-hp.enemy>i>em{background:#b76f7b}
+.dbg-event-hp b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:color-mix(in oklab,#dce6ee,color-mix(in oklab,var(--n10) 78%,var(--n5)) var(--th,0%));font-size:8px}
+.dbg-event-hp span{flex:0 0 auto;color:color-mix(in oklab,#8a99a8,color-mix(in oklab,var(--n10) 9%,var(--n5)) var(--th,0%));font-size:7px;text-transform:uppercase}
+.dbg-event-hp>i{display:block;height:5px;border-radius:99px;background:color-mix(in oklab,#202a34,color-mix(in oklab,var(--n5) 23%,var(--n0)) var(--th,0%));overflow:hidden}
+.dbg-event-hp>i>em{display:block;height:100%;border-radius:inherit;background:color-mix(in oklab,#74ad9a,color-mix(in oklab,var(--accent) 75%,var(--accent-deep)) var(--th,0%))}
+.dbg-event-hp.enemy>i>em{background:color-mix(in oklab,#b76f7b,var(--ink) var(--dk,0%))}
 @media(max-width:620px){.dbg-event-hp-list{grid-template-columns:1fr}.dbg-event-hp>div{align-items:flex-start;flex-direction:column;gap:3px}.dbg-event-hp span{font-size:8px}}
 `;
 document.head.appendChild(HPLOG_style);

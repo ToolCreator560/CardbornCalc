@@ -26,7 +26,7 @@ function PROGRESS_markup(p){
   return`<div class="sim-progress" data-sim-progress aria-live="polite">
     <div class="sim-progress-head">
       <span>SIMULATING</span>
-      <b data-progress-team-name>Team ${p.teamIndex+1} · ${p.workerCount} parallel workers</b>
+      <b data-progress-team-name>Team ${p.teamIndex+1} (${p.workerCount} parallel workers)</b>
     </div>
     <div class="sim-progress-values">
       <div><small>CURRENT FLOOR</small><strong data-progress-floor>${floor.toLocaleString()}</strong></div>
@@ -44,7 +44,7 @@ function PROGRESS_updateDom(){
   const floorEl=box.querySelector('[data-progress-floor]'),runEl=box.querySelector('[data-progress-run]'),teamName=box.querySelector('[data-progress-team-name]'),teamEl=box.querySelector('[data-progress-team]'),pctEl=box.querySelector('[data-progress-pct]'),fill=box.querySelector('[data-progress-fill]');
   if(floorEl)floorEl.textContent=floor.toLocaleString();
   if(runEl)runEl.textContent=`${p.teamCompleted} / ${p.totalRuns}`;
-  if(teamName)teamName.textContent=`Team ${p.teamIndex+1} · ${p.workerCount} parallel workers`;
+  if(teamName)teamName.textContent=`Team ${p.teamIndex+1} (${p.workerCount} parallel workers)`;
   if(teamEl)teamEl.textContent=`Team ${p.teamPosition} of ${p.teamTotal}`;
   if(pctEl)pctEl.textContent=`${Math.floor(pct)}% complete`;
   if(fill)fill.style.width=`${pct.toFixed(2)}%`;
@@ -245,7 +245,7 @@ PROGRESS_style.textContent=`
 .sim-progress-values>div{min-width:0}
 .sim-progress-values small{display:block;margin-bottom:3px;color:var(--muted,var(--text-main));opacity:.72}
 .sim-progress-values strong{display:block;font-size:23px;line-height:1.05;letter-spacing:-.025em}
-.sim-progress-track{width:100%;height:7px;overflow:hidden;border-radius:999px;background:rgba(255,255,255,.08)}
+.sim-progress-track{width:100%;height:7px;overflow:hidden;border-radius:999px;background:rgba(var(--hi-rgb,255,255,255),.08)}
 .sim-progress-track i{display:block;height:100%;border-radius:inherit;background:var(--accent);transition:width .12s linear}
 .sim-progress-foot{margin-top:8px;font-size:10px;color:var(--muted,var(--text-main));opacity:.78}
 .simulation-running .team-tabs button,.simulation-running .team-row,.simulation-running .library button,.simulation-running .simulation input,.simulation-running .simulation select,.simulation-running .simulation .run-options button,.simulation-running .depth-ban-box button,.simulation-running [data-border]{pointer-events:none}

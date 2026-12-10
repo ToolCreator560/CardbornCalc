@@ -4,16 +4,16 @@
 // Draw rule (stat optimiser): eligible cards rarest first, each takes 1/ceil(rarity/L) of what is left; commonest takes the rest.
 // Reward luck L = ((Luck + weather flat) x weather multi + floor Luck bonus) x 1.25 in Fabled. Global luck does not apply.
 // Borders per card: Shiny S/100, Awakened A/1e6, Fabled F/1e4 (F doubled in Fabled Infinite), Corrupted C/1e5, Void 1/ceil(1e7/V);
-// floor bonuses add to Shiny/Awakened/Corrupted/Void. Skins: the base card becomes the skin 1 in 9,000.
+// floor bonuses add to Shiny/Awakened/Corrupted/Void. Skins: the base card becomes the skin 1 in 10,000 (every skin, confirmed by the user 2026-12-10).
 (function(){
 if(typeof window==='undefined'||typeof document==='undefined'||window.__cardTarget)return;window.__cardTarget=true;
 const TG_W={None:[1,0,'No weather'],Event:[1,0,'Event'],TravelingCaravan:[1,0,'Traveling Caravan'],GnomeRaid:[1,0,'Gnome Raid'],IronLegion:[1,2,'Iron Legion'],NewYearsFestival:[1.05,4,"New Year's Festival"],GlaringSun:[1.1,6,'Glaring Sun'],HollowHarvest:[1.1,8,'Hollow Harvest'],DragonsRoost:[1.15,10,"Dragon's Roost"],WarriorsPath:[1.2,15,"Warrior's Path"],ShadowedWorld:[1.5,20,'Shadowed World'],BlackHole:[2,32,'Black Hole'],RipInTime:[2.8,50,'Rip in Time']};
-const TG_FAB_LUCK=1.25,TG_SKIN=1/9000,TG_KEY='cbt-target-v1';
+const TG_FAB_LUCK=1.25,TG_SKIN=1/10000,TG_KEY='cbt-target-v1';
 const TG_lock=c=>c.weatherLock==='HalloweenEvent'?'HollowHarvest':(c.weatherLock||null);
 const TG_base=c=>c.isSecret?BY.get(String(c.name).replace(/\s*\([^()]*\)$/,'')):c;
 const TG_esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TG_BORDERS=[['shiny','S','Shiny'],['awk','A','Awakened'],['fab','F','Fabled'],['corr','C','Corrupted'],['void','V','Void']];
-let S={luck:'',shiny:'',awk:'',fab:'',corr:'',void:'',weather:'None',card:'',borders:[],exact:false,open:false};
+let S={luck:'',shiny:'',awk:'',fab:'',corr:'',void:'',weather:'None',card:'',borders:[],exact:false,open:false,statsOpen:null};
 try{S={...S,...JSON.parse(localStorage.getItem(TG_KEY)||'{}')}}catch(_){}
 const TG_save=()=>{try{localStorage.setItem(TG_KEY,JSON.stringify(S))}catch(_){}};
 const TG_num=k=>Math.max(0,Number(String(S[k]).replace(/,/g,''))||0);
@@ -55,24 +55,27 @@ function TG_results(){
     for(const x of r.runs){hits+=H[Math.min(H.length-1,Math.max(0,Math.floor(Number(x.cleared)||0)))];secs+=Number(x.seconds)||0}
     const lead=(t.cards||[]).find(c=>c&&c.name);return{i,m,lead:lead?lead.name:'',perRun:hits/r.runs.length,perHour:secs?hits/secs*3600:0}});
   const best=Math.max(...rows.map(x=>x.perHour));
-  const body=rows.map(x=>`<tr><td><b>Team ${x.i+1}</b><small>${TG_esc(x.lead)}</small></td><td class="${x.m==='fabled'?'tg-fab':''}">${x.m==='fabled'?'Fabled':'Normal'}</td><td>${TG_perRun(x.perRun)}</td><td class="${x.perHour===best&&best>0?'tg-best':''}">${TG_fmt(x.perHour)}</td><td>${TG_wait(x.perHour)}</td></tr>`).join('');
-  const lucks=Object.keys(pre).map(m=>`${m==='fabled'?'Fabled':'Normal'} ${TG_fmt(pre[m].L1)}`).join(' · ');
+  const body=rows.map(x=>`<tr class="${x.perHour===best&&best>0?'tg-win':''}"><td><b>Team ${x.i+1}</b><small>${TG_esc(x.lead)}</small></td><td class="${x.m==='fabled'?'tg-fab':''}">${x.m==='fabled'?'Fabled':'Normal'}</td><td>${TG_perRun(x.perRun)}</td><td>${TG_fmt(x.perHour)}</td><td>${TG_wait(x.perHour)}</td></tr>`).join('');
+  const lucks=Object.keys(pre).map(m=>`${m==='fabled'?'Fabled':'Normal'} ${TG_fmt(pre[m].L1)}`).join(', ');
   const tgt=BY.get(S.card),bs=S.borders.length?TG_BORDERS.filter(b=>S.borders.includes(b[0])).map(b=>b[1]).join(''):'';
-  return`<div class="ct-scroll"><table><tr><th>Team</th><th>Mode</th><th>Per run</th><th>Per hour</th><th>Avg wait</th></tr>${body}</table></div><p class="tg-note">${TG_esc(tgt?tgt.name:'')}${bs?` · ${S.exact?'exactly':'at least'} ${bs}`:' · any borders'} · reward luck at F1: ${lucks}${tgt&&tgt.isSecret?' · skin 1 in 9,000':''}. Restart time between runs not included.</p>`;
+  return`<div class="ct-scroll"><table><tr><th>Team</th><th>Mode</th><th>Per run</th><th>Per hour</th><th>Avg wait</th></tr>${body}</table></div><p class="tg-note">${TG_esc(tgt?tgt.name:'')}${bs?` (${S.exact?'exactly':'at least'} ${bs})`:' (any borders)'}. Reward luck at F1: ${lucks}.${tgt&&tgt.isSecret?' Skin chance 1 in 10,000.':''} Restarts not counted.</p>`;
 }
 function TG_html(){
   const opts=[...BY.values()].filter(c=>{const b=TG_base(c);return b&&!b.isSecret}).sort((a,b)=>b.rarityValue-a.rarityValue)
-    .map(c=>{const l=TG_lock(TG_base(c));return`<option value="${TG_esc(c.name)}"${c.name===S.card?' selected':''}>${TG_esc(c.name)} (1 in ${typeof compact==='function'?compact(c.rarityValue):c.rarityValue})${l?' · '+TG_esc(TG_W[l]?.[2]||l):''}</option>`}).join('');
+    .map(c=>{const l=TG_lock(TG_base(c));return`<option value="${TG_esc(c.name)}"${c.name===S.card?' selected':''}>${TG_esc(c.name)} (1 in ${typeof compact==='function'?compact(c.rarityValue):c.rarityValue}${l?', '+TG_esc(TG_W[l]?.[2]||l):''})</option>`}).join('');
   const inp=(k,label)=>`<label><span>${label}</span><input data-tg="${k}" inputmode="decimal" value="${TG_esc(S[k])}" placeholder="0"></label>`;
-  return`<details class="card-target"${S.open?' open':''}><summary><span>CARD TARGET</span><small>Which mode gets you a specific card fastest, using your own stats</small></summary>
-<div class="tg-grid">${inp('luck','Luck')}${inp('shiny','Shiny Luck')}${inp('awk','Awakened Luck')}${inp('fab','Fabled Luck')}${inp('corr','Corrupted Luck')}${inp('void','Void Luck')}</div>
+  const so=S.statsOpen==null?!TG_num('luck'):S.statsOpen;
+  return`<details class="card-target"${S.open?' open':''}><summary><span>CARD TARGET</span><small>Which team and mode gets you a specific card fastest</small></summary>
 <div class="tg-row"><label class="tg-wide"><span>Weather</span><select data-tg="weather">${Object.entries(TG_W).map(([k,[m,b,n]])=>`<option value="${k}"${k===S.weather?' selected':''}>${n}${m!==1||b?` (×${m} +${b})`:''}</option>`).join('')}</select></label>
 <label class="tg-wide"><span>Target card</span><select data-tg="card"><option value="">Pick a card…</option>${opts}</select></label></div>
 <div class="tg-row tg-borders"><span>Borders</span>${TG_BORDERS.map(([k,l,n])=>`<button type="button" data-tg-border="${k}" class="${S.borders.includes(k)?'on':''}" title="${n}">${l}</button>`).join('')}<label class="tg-check"><input type="checkbox" data-tg="exact"${S.exact?' checked':''}> exactly these (no extra borders)</label></div>
 <div class="tg-out">${TG_results()}</div>
-<p class="tg-note">Your stats without global luck. Weather adds its flat bonus then multiplies Luck. Fabled Infinite: 1.5× cards and floor bonuses, 1.25× reward luck, 2× Fabled Luck. Assumes all badges and Fabled unlocks.</p></details>`;
+<details class="tg-stats"${so?' open':''}><summary>Your stats <small>${TG_statsLine()}</small></summary>
+<div class="tg-grid">${inp('luck','Luck')}${inp('shiny','Shiny Luck')}${inp('awk','Awakened Luck')}${inp('fab','Fabled Luck')}${inp('corr','Corrupted Luck')}${inp('void','Void Luck')}</div>
+<p class="tg-note">Your stats without global luck. Weather adds its flat bonus then multiplies Luck. Fabled Infinite: 1.5× cards and floor bonuses, 1.25× reward luck, 2× Fabled Luck. Assumes all badges and Fabled unlocks.</p></details></details>`;
 }
-const TG_refresh=()=>{const o=root.querySelector('.card-target .tg-out');if(o)o.innerHTML=TG_results()};
+const TG_statsLine=()=>TG_num('luck')?`Luck ${TG_fmt(TG_num('luck'))}`:'not set: enter your Luck';
+const TG_refresh=()=>{const o=root.querySelector('.card-target .tg-out');if(o)o.innerHTML=TG_results();const l=root.querySelector('.card-target .tg-stats > summary small');if(l)l.textContent=TG_statsLine()};
 let TG_t=0;const TG_later=()=>{clearTimeout(TG_t);TG_t=setTimeout(()=>{TG_save();TG_refresh()},200)};
 const TG_decorate=()=>{
   root.querySelectorAll('.card-target').forEach(x=>x.remove());
@@ -84,27 +87,29 @@ queueMicrotask(()=>{queueMicrotask(()=>{const base=render;render=function(){cons
 root.addEventListener('input',e=>{const el=e.target.closest?.('.card-target [data-tg]');if(!el)return;e.stopPropagation();S[el.dataset.tg]=el.type==='checkbox'?el.checked:el.value;TG_later()},true);
 root.addEventListener('change',e=>{const el=e.target.closest?.('.card-target [data-tg]');if(!el)return;e.stopImmediatePropagation();S[el.dataset.tg]=el.type==='checkbox'?el.checked:el.value;TG_save();TG_refresh()},true);
 root.addEventListener('click',e=>{
+  if(e.target.closest?.('.tg-stats > summary')){setTimeout(()=>{S.statsOpen=!!root.querySelector('.card-target .tg-stats')?.open;TG_save()},0);return}
   const sm=e.target.closest?.('.card-target > summary');if(sm){setTimeout(()=>{S.open=!!root.querySelector('.card-target')?.open;TG_save()},0);return}
   const b=e.target.closest?.('.card-target [data-tg-border]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();
   const k=b.dataset.tgBorder;S.borders=S.borders.includes(k)?S.borders.filter(x=>x!==k):[...S.borders,k];b.classList.toggle('on');TG_save();TG_refresh();
 },true);
 const st=document.createElement('style');
-st.textContent=`.card-target{margin-top:14px;border:1px solid var(--line-soft,#283544);background:var(--surface-2,#0d131a);border-radius:12px;padding:12px}
+st.textContent=`.card-target{margin-top:14px;border:1px solid var(--line-soft,color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%)));background:var(--surface-2,color-mix(in oklab,#0d131a,color-mix(in oklab,var(--n5) 2%,var(--n0)) var(--th,0%)));border-radius:12px;padding:12px}
 .card-target summary{cursor:pointer;list-style:none}.card-target summary::-webkit-details-marker{display:none}
-.card-target summary span{display:block;color:#a8c8ce;font-size:10px;font-weight:850;letter-spacing:.1em}.card-target summary span::before{content:'▸ ';color:#7f93a8}.card-target[open] summary span::before{content:'▾ '}
-.card-target summary small{color:#7f8fa0;font-size:11px}
+.card-target summary span{display:block;color:color-mix(in oklab,#a8c8ce,color-mix(in oklab,var(--n10) 47%,var(--n5)) var(--th,0%));font-size:10px;font-weight:850;letter-spacing:.1em}.card-target summary span::before{content:'▸ ';color:color-mix(in oklab,#7f93a8,color-mix(in oklab,var(--n10) 3%,var(--n5)) var(--th,0%))}.card-target[open] summary span::before{content:'▾ '}
+.card-target summary small{color:color-mix(in oklab,#7f8fa0,color-mix(in oklab,var(--n5) 100%,var(--n0)) var(--th,0%));font-size:11px}
 .tg-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:10px}
-.card-target label span{display:block;color:#8ea0b2;font-size:10px;font-weight:700;margin-bottom:3px}
-.card-target input:not([type=checkbox]),.card-target select{width:100%;box-sizing:border-box;background:var(--surface-3,#171e27);color:#c3d0dc;border:1px solid var(--line-soft,#2b3949);border-radius:7px;padding:7px 8px;font-size:12px}
+.card-target label span{display:block;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:10px;font-weight:700;margin-bottom:3px}
+.card-target input:not([type=checkbox]),.card-target select{width:100%;box-sizing:border-box;background:var(--surface-3,color-mix(in oklab,#171e27,color-mix(in oklab,var(--n5) 12%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));border:1px solid var(--line-soft,color-mix(in oklab,#2b3949,color-mix(in oklab,var(--n5) 35%,var(--n0)) var(--th,0%)));border-radius:7px;padding:7px 8px;font-size:12px}
 .tg-row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:flex-end}.tg-wide{flex:1;min-width:200px}
-.tg-borders{align-items:center}.tg-borders>span{color:#8ea0b2;font-size:10px;font-weight:700;margin-right:2px}
-.tg-borders button{min-width:30px;border:1px solid var(--line-soft,#2b3949);background:var(--surface-3,#171e27);color:#8b99aa;border-radius:7px;padding:5px 8px;font-size:11px;font-weight:800;cursor:pointer}
-.tg-borders button.on{border-color:#d4a017;color:#ffd35a;background:#3b2c06}.tg-check{display:flex;align-items:center;gap:5px;color:#8ea0b2;font-size:11px;margin-left:6px}
-.tg-out{margin-top:10px}.card-target table{width:100%;border-collapse:collapse;font-size:12px}
-.card-target th{color:#8ea0b2;font-weight:700;text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid var(--line-soft,#283544)}
-.card-target th:first-child,.card-target td:first-child{text-align:left}.card-target td{color:#c3d0dc;text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid rgba(255,255,255,.05)}
-.card-target td small{display:block;color:#7f8fa0;font-size:10px}.card-target td.tg-best{color:#7ee2a8;font-weight:800}.card-target td.tg-fab{color:#ffd35a}
-.tg-note{margin:8px 0 0;color:#7f8fa0;font-size:11px;line-height:1.4}
+.tg-borders{align-items:center}.tg-borders>span{color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:10px;font-weight:700;margin-right:2px}
+.tg-borders button{min-width:30px;border:1px solid var(--line-soft,color-mix(in oklab,#2b3949,color-mix(in oklab,var(--n5) 35%,var(--n0)) var(--th,0%)));background:var(--surface-3,color-mix(in oklab,#171e27,color-mix(in oklab,var(--n5) 12%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#8b99aa,color-mix(in oklab,var(--n10) 10%,var(--n5)) var(--th,0%));border-radius:7px;padding:5px 8px;font-size:11px;font-weight:800;cursor:pointer}
+.tg-borders button.on{border-color:color-mix(in oklab,#d4a017,var(--ink) var(--dk,0%));color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%));background:color-mix(in oklab,#3b2c06,var(--bg) var(--lt,0%))}.tg-check{display:flex;align-items:center;gap:5px;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:11px;margin-left:6px}
+.tg-out{margin-top:12px}.card-target table{width:100%;border-collapse:collapse;font-size:13.5px}
+.card-target th{color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-weight:700;text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid var(--line-soft,color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%)))}
+.card-target th:first-child,.card-target td:first-child{text-align:left}.card-target td{color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid rgba(var(--hi-rgb,255,255,255),.05)}
+.card-target td small{display:block;color:color-mix(in oklab,#7f8fa0,color-mix(in oklab,var(--n5) 100%,var(--n0)) var(--th,0%));font-size:10px}.card-target tr.tg-win td{background:color-mix(in oklab,rgba(126,226,168,.07),color-mix(in oklab,color-mix(in oklab,var(--accent-pale) 7%,var(--accent)),transparent 93%) var(--th,0%))}.card-target tr.tg-win td:first-child{border-left:3px solid color-mix(in oklab,#7ee2a8,color-mix(in oklab,var(--accent-pale) 7%,var(--accent)) var(--th,0%))}.card-target tr.tg-win td:first-child b{color:color-mix(in oklab,#7ee2a8,color-mix(in oklab,var(--accent-pale) 7%,var(--accent)) var(--th,0%))}
+.tg-stats{margin-top:12px;border-top:1px solid var(--line-soft,color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%)));padding-top:8px}.tg-stats>summary{cursor:pointer;color:color-mix(in oklab,#a8c8ce,color-mix(in oklab,var(--n10) 47%,var(--n5)) var(--th,0%));font-size:11px;font-weight:800}.tg-stats>summary::before{content:'▸ ';color:color-mix(in oklab,#7f93a8,color-mix(in oklab,var(--n10) 3%,var(--n5)) var(--th,0%))}.tg-stats[open]>summary::before{content:'▾ '}.tg-stats>summary small{color:color-mix(in oklab,#7f8fa0,color-mix(in oklab,var(--n5) 100%,var(--n0)) var(--th,0%));font-weight:600;margin-left:6px}.card-target td.tg-fab{color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%))}
+.tg-note{margin:8px 0 0;color:color-mix(in oklab,#7f8fa0,color-mix(in oklab,var(--n5) 100%,var(--n0)) var(--th,0%));font-size:11px;line-height:1.4}
 @media(max-width:760px){.tg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card-target input:not([type=checkbox]),.card-target select{font-size:16px}}`;
 document.head.appendChild(st);
 })();
