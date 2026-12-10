@@ -18,14 +18,14 @@ function BANLIB_decorate(){
   if(head&&cur)head.textContent=`Infinite Tower bans · ${cur}`;
   wrap.querySelector('.banlib')?.remove();
   const lib=BANLIB_all(),row=document.createElement('div');row.className='banlib';
-  row.innerHTML=`<select data-banlib-load title="Load a saved ban list into Ban ${state.activeBanPreset+1}"><option value="">${lib.length?'Load saved list…':'No saved lists yet'}</option>${lib.map((x,k)=>`<option value="${k}"${x.name===cur?' selected':''}>${BANLIB_esc(x.name)} (${BAN_PRESET_normalize(x).bans.length})</option>`).join('')}</select><button type="button" data-banlib-save>Save as…</button><button type="button" data-banlib-del ${cur?'':'disabled'} title="Delete the saved list shown in the box">Delete</button>`;
-  const acts=wrap.querySelector('.depth-ban-layout-actions');wrap.insertBefore(row,acts||null);
+  row.innerHTML=`<select data-banlib-load title="Load a saved ban list into Ban ${state.activeBanPreset+1}"><option value="" disabled hidden${cur?'':' selected'}>${lib.length?'Saved lists':'No saved lists'}</option>${lib.map((x,k)=>`<option value="${k}"${x.name===cur?' selected':''}>${BANLIB_esc(x.name)} (${BAN_PRESET_normalize(x).bans.length})</option>`).join('')}</select><button type="button" data-banlib-save>Save as…</button><button type="button" data-banlib-del ${cur?'':'disabled'} title="Delete the saved list shown in the box">Delete</button>`;
+  const acts=wrap.querySelector('.depth-ban-layout-actions');if(acts){acts.classList.add('banlib-acts');acts.insertBefore(row,acts.firstChild)}else wrap.appendChild(row);
 }
 const BANLIB_baseRender=render;
 render=function(){BANLIB_baseRender();BANLIB_decorate()};
 root.addEventListener('change',e=>{
   const sel=e.target.closest?.('[data-banlib-load]');if(!sel)return;
-  e.stopImmediatePropagation();const x=BANLIB_all()[Number(sel.value)];if(!x)return;
+  e.stopImmediatePropagation();if(sel.value==='')return;const x=BANLIB_all()[Number(sel.value)];if(!x)return;
   BAN_PRESET_syncFromState();state.banPresets[state.activeBanPreset]=BAN_PRESET_normalize(x);
   BAN_PRESET_apply();state.banQuery='';BAN_PRESET_invalidate();save();render();
 },true);
@@ -49,5 +49,5 @@ root.addEventListener('click',e=>{
   }
 },true);
 const BANLIB_style=document.createElement('style');
-BANLIB_style.textContent=`.banlib{display:flex;gap:5px;align-items:center}.banlib select{flex:1;min-width:0;background:var(--surface-2,#1b232d);color:#c3d0dc;border:1px solid var(--line-soft,#2b3949);border-radius:7px;padding:5px 6px;font-size:11px}.banlib button{border:1px solid var(--line-soft,#2b3949);background:var(--surface-2,#1b232d);color:#8b99aa;border-radius:7px;padding:5px 8px;font-size:10px;cursor:pointer;white-space:nowrap}.banlib button:hover:not([disabled]){border-color:var(--accent-line,#5b8790);color:var(--accent-text-strong,#d5e4e7)}.banlib button[disabled]{opacity:.4;cursor:default}.tower-ban-presets .depth-ban-layout-tabs button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`;
+BANLIB_style.textContent=`.tower-ban-presets .banlib-acts{flex-wrap:wrap;align-items:center}.banlib{display:flex;gap:5px;align-items:center;margin-right:auto;min-width:0}.banlib select{appearance:none;-webkit-appearance:none;width:auto;max-width:150px;min-width:0;text-overflow:ellipsis;background:var(--surface-2,#1b232d) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%238b99aa'/%3E%3C/svg%3E") no-repeat right 7px center;color:#8b99aa;border:1px solid var(--line-soft,#2b3949);border-radius:7px;padding:5px 20px 5px 7px;font-size:8px;line-height:1.2;cursor:pointer}.banlib select:hover,.banlib select:focus{border-color:var(--accent-line,#5b8790);color:var(--accent-text-strong,#d5e4e7);outline:none}.banlib select option{font-size:12px;color:#c3d0dc;background:#1b232d}.banlib button{border:1px solid var(--line-soft,#2b3949);background:var(--surface-2,#1b232d);color:#8b99aa;border-radius:7px;padding:5px 7px;font-size:8px;cursor:pointer;white-space:nowrap}.banlib button:hover:not([disabled]){border-color:var(--accent-line,#5b8790);color:var(--accent-text-strong,#d5e4e7)}.banlib button[disabled]{opacity:.4;cursor:default}.tower-ban-presets .depth-ban-layout-tabs button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:560px){.banlib{grid-column:1/-1;margin-right:0}.banlib select,.banlib button{font-size:11px;padding-top:8px;padding-bottom:8px}.banlib select{flex:1;max-width:none}.banlib select,.banlib button{min-height:38px}}`;
 document.head.appendChild(BANLIB_style);
