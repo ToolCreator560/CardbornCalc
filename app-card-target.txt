@@ -84,14 +84,21 @@ function TG_html(){
 <div class="tg-row"><label class="tg-wide"><span>Weather</span><select data-tg="weather">${Object.entries(TG_W).map(([k,[m,b,n]])=>`<option value="${k}"${k===S.weather?' selected':''}>${n}${m!==1||b?` (×${m} +${b})`:''}</option>`).join('')}</select></label>
 <label class="tg-wide"><span>Target card</span><select data-tg="card"><option value="">Pick a card…</option>${opts}</select></label></div>
 <div class="tg-row tg-borders"><span>Borders</span>${TG_BORDERS.map(([k,l,n])=>`<button type="button" data-tg-border="${k}" class="${S.borders.includes(k)?'on':''}" title="${n}">${l}</button>`).join('')}<label class="tg-check"><input type="checkbox" data-tg="exact"${S.exact?' checked':''}> exactly these (no extra borders)</label></div>
-<div class="tg-row tg-setluck"><label class="tg-check"><input type="checkbox" data-tg="useSet"${S.useSet?' checked':''}> Use set luck</label><input data-tg="setLuck" inputmode="decimal" placeholder="e.g. 150" value="${TG_esc(S.setLuck)}" aria-label="Set luck"><button type="button" data-tg-bestset title="Find the set luck that gives this card the biggest share of each drop">Best for this card</button><small class="tg-setmsg"></small></div>
+<div class="tg-row tg-setluck"><label class="tg-check"><input type="checkbox" data-tg="useSet"${S.useSet?' checked':''}> Use set luck</label><input data-tg="setLuck" inputmode="decimal" placeholder="e.g. 150" value="${TG_esc(S.setLuck)}" aria-label="Set luck"><button type="button" data-tg-bestset title="Find the set luck that gives this card the biggest share of each drop">Best for this card</button><small class="tg-setmsg">${TG_esc(TG_setMsg())}</small></div>
 <div class="tg-out">${TG_results()}</div>
 <details class="tg-stats"${so?' open':''}><summary>Your stats <small>${TG_statsLine()}</small></summary>
 <div class="tg-grid">${inp('luck','Luck')}${inp('shiny','Shiny Luck')}${inp('awk','Awakened Luck')}${inp('fab','Fabled Luck')}${inp('corr','Corrupted Luck')}${inp('void','Void Luck')}</div>
 <p class="tg-note">Your stats without global luck. Weather adds its flat bonus then multiplies Luck. Fabled Infinite: 1.5× cards and floor bonuses, 1.25× reward luck, 2× Fabled Luck. Assumes all badges and Fabled unlocks.</p></details></details>`;
 }
 const TG_statsLine=()=>TG_num('luck')?`Luck ${TG_fmt(TG_num('luck'))}`:'not set: enter your Luck';
-const TG_refresh=()=>{const o=root.querySelector('.card-target .tg-out');if(o)o.innerHTML=TG_results();const l=root.querySelector('.card-target .tg-stats > summary small');if(l)l.textContent=TG_statsLine()};
+// #83 live readout beside the set luck box: the target's share of each drop at that luck, and the best set luck to compare.
+const TG_pct=v=>(v*100).toFixed(v<0.01?3:1)+'%';
+function TG_setMsg(){
+  const L=TG_num('setLuck');if(!(L>0)||!S.card)return'';const P=TG_pool();if(P.err)return P.err;
+  const v=TG_shareAt(P,L),b=TG_bestSet(P),name=P.base.name;
+  return b.L===Math.round(L)?`${name}: ${TG_pct(v)} of drops (this is the best set luck)`:`${name}: ${TG_pct(v)} of drops. Best is ${b.L.toLocaleString('en-US')} (${TG_pct(b.share)})`;
+}
+const TG_refresh=()=>{const o=root.querySelector('.card-target .tg-out');if(o)o.innerHTML=TG_results();const sm=root.querySelector('.card-target .tg-setmsg');if(sm)sm.textContent=TG_setMsg();const l=root.querySelector('.card-target .tg-stats > summary small');if(l)l.textContent=TG_statsLine()};
 let TG_t=0;const TG_later=()=>{clearTimeout(TG_t);TG_t=setTimeout(()=>{TG_save();TG_refresh()},200)};
 const TG_decorate=()=>{
   root.querySelectorAll('.card-target').forEach(x=>x.remove());
@@ -108,7 +115,7 @@ root.addEventListener('click',e=>{
   if(e.target.closest?.('.card-target [data-tg-bestset]')){e.preventDefault();e.stopImmediatePropagation();const P=TG_pool(),m=root.querySelector('.card-target .tg-setmsg');
     if(P.err){if(m)m.textContent=P.err;return}const bs=TG_bestSet(P);S.setLuck=String(bs.L);S.useSet=true;
     const i=root.querySelector('.card-target [data-tg="setLuck"]'),c=root.querySelector('.card-target [data-tg="useSet"]');if(i)i.value=S.setLuck;if(c)c.checked=true;
-    if(m)m.textContent=`Best: ${bs.L.toLocaleString('en-US')} (${(bs.share*100).toFixed(bs.share<0.01?3:1)}% of drops)`;TG_save();TG_refresh();return}
+    TG_save();TG_refresh();return}
   const b=e.target.closest?.('.card-target [data-tg-border]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();
   const k=b.dataset.tgBorder;S.borders=S.borders.includes(k)?S.borders.filter(x=>x!==k):[...S.borders,k];b.classList.toggle('on');TG_save();TG_refresh();
 },true);

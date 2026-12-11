@@ -646,9 +646,7 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
 // 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
 PATCH.updateLog=[
   {v:'0.7.1',items:[
-    "Card target: new \"Use set luck\" option, plus a \"Best for this card\" button that finds the set luck giving that card the biggest share of each drop",
-    "Settings is now a small gear button to the right of the update log",
-    "Team comparison highlights the best value in each column again; Card target highlights the shortest wait"
+    "Card target: new \"Use set luck\" option, plus a \"Best for this card\" button that finds the set luck giving that card the biggest share of each drop"
   ]},
   {v:'0.7',items:[
     "New Settings button next to the update log: pick a theme, a Compact layout or Large text (saved in your browser)",
