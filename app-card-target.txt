@@ -13,34 +13,46 @@ const TG_lock=c=>c.weatherLock==='HalloweenEvent'?'HollowHarvest':(c.weatherLock
 const TG_base=c=>c.isSecret?BY.get(String(c.name).replace(/\s*\([^()]*\)$/,'')):c;
 const TG_esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TG_BORDERS=[['shiny','S','Shiny'],['awk','A','Awakened'],['fab','F','Fabled'],['corr','C','Corrupted'],['void','V','Void']];
-let S={luck:'',shiny:'',awk:'',fab:'',corr:'',void:'',weather:'None',card:'',borders:[],exact:false,open:false,statsOpen:null};
+let S={luck:'',shiny:'',awk:'',fab:'',corr:'',void:'',weather:'None',card:'',borders:[],exact:false,open:false,statsOpen:null,useSet:false,setLuck:''};
 try{S={...S,...JSON.parse(localStorage.getItem(TG_KEY)||'{}')}}catch(_){}
 const TG_save=()=>{try{localStorage.setItem(TG_KEY,JSON.stringify(S))}catch(_){}};
 const TG_num=k=>Math.max(0,Number(String(S[k]).replace(/,/g,''))||0);
 const TG_cur=()=>(typeof FABINF!=='undefined'&&FABINF)?'fabled':'normal';
 const TG_k=m=>(m==='fabled'?1.5:1)/(TG_cur()==='fabled'?1.5:1); // current REWARDS_* already include the page's mode
 
-// Expected target hits on each floor, as a prefix sum, for one mode.
-function TG_prefix(mode,maxFloor){
+// The target's reward pool for the current weather: eligible cards rarest first, and the target's place in it.
+function TG_pool(){
   const tgt=BY.get(S.card);if(!tgt)return{err:'Pick a target card.'};
   const base=TG_base(tgt);if(!base)return{err:'Unknown card.'};
   const lock=TG_lock(base);if(lock&&lock!==S.weather)return{err:`${base.name} only drops in ${TG_W[lock]?.[2]||lock} weather.`};
   const pool=[...BY.values()].filter(c=>!c.isSecret&&(!TG_lock(c)||TG_lock(c)===S.weather)).sort((a,b)=>b.rarityValue-a.rarityValue);
   const idx=pool.indexOf(base);if(idx<0)return{err:'That card is not in the reward pool.'};
+  return{tgt,base,pool,idx};
+}
+// Share of one card draw the target's base card gets at luck L (draw rule above).
+const TG_shareAt=(P,L)=>{let rem=1;for(let i=0;i<=P.idx;i++){const c=P.pool[i],p=Math.min(1,i===P.pool.length-1?1:1/Math.ceil(c.rarityValue/Math.max(1e-9,L)));if(i===P.idx)return rem*p;rem*=1-p;if(rem<=0)return 0}return 0};
+// #82 set luck: the best whole-number L for the target. Its share only jumps when L reaches ceil(rarity/n), so test those.
+function TG_bestSet(P){
+  const r=P.base.rarityValue;let best={L:1,share:TG_shareAt(P,1)};const seen=new Set();
+  for(let n=1;n<=20000;n++){const L=Math.max(1,Math.ceil(r/n));if(seen.has(L))continue;seen.add(L);const v=TG_shareAt(P,L);if(v>best.share+1e-12)best={L,share:v};if(L===1)break}
+  return best;
+}
+// Expected target hits on each floor, as a prefix sum, for one mode.
+function TG_prefix(mode,maxFloor){
+  const P=TG_pool();if(P.err)return P;const {tgt,pool,idx}=P;
   const [wm,wb]=TG_W[S.weather]||[1,0],k=TG_k(mode),fab=mode==='fabled',skin=tgt.isSecret?TG_SKIN:1;
-  const pCache=new Map(),pCard=L=>{let v=pCache.get(L);if(v!==undefined)return v;let rem=1;v=0;
-    for(let i=0;i<=idx;i++){const c=pool[i],p=i===pool.length-1?1:1/Math.ceil(c.rarityValue/Math.max(1e-9,L));if(i===idx){v=rem*Math.min(1,p);break}rem*=1-Math.min(1,p);if(rem<=0)break}
-    pCache.set(L,v);return v};
+  const useSet=S.useSet&&TG_num('setLuck')>0,setL=TG_num('setLuck');
+  const pCache=new Map(),pCard=L=>{let v=pCache.get(L);if(v!==undefined)return v;v=TG_shareAt(P,L);pCache.set(L,v);return v};
   const H=new Float64Array(maxFloor+1),want=new Set(S.borders);let L1=0;
   for(let f=1;f<=maxFloor;f++){
     const b=REWARDS_bonuses(f)||{},bx=q=>(Number(b[q])||0)*k;
-    const L=((TG_num('luck')+wb)*wm+bx('luck'))*(fab?TG_FAB_LUCK:1);if(f===1)L1=L;
+    const L=useSet?setL:((TG_num('luck')+wb)*wm+bx('luck'))*(fab?TG_FAB_LUCK:1);if(f===1)L1=L; // set luck replaces reward luck (no weather, floor bonus or Fabled boost)
     const V=TG_num('void')+bx('void');
     const pr={shiny:Math.min(1,(TG_num('shiny')+bx('shiny'))/100),awk:Math.min(1,(TG_num('awk')+bx('awakened'))/1e6),fab:Math.min(1,TG_num('fab')*(fab?2:1)/1e4),corr:Math.min(1,(TG_num('corr')+bx('corrupted'))/1e5),void:V>0?1/Math.ceil(1e7/V):0};
     let pb=1;for(const [q]of TG_BORDERS){if(want.has(q))pb*=pr[q];else if(S.exact)pb*=1-pr[q]}
     H[f]=H[f-1]+REWARDS_cardsOnFloor(f)*k*pCard(L)*pb*skin;
   }
-  return{H,L1};
+  return{H,L1,share:pCard(L1)};
 }
 const TG_fmt=n=>{if(!(n>0))return'0';if(n>=1000)return(typeof compact==='function'?compact(n):Math.round(n).toLocaleString('en-US'));if(n>=10)return n.toFixed(1).replace(/\.0$/,'');if(n>=0.01)return n.toFixed(3).replace(/0+$/,'').replace(/\.$/,'');return'<0.01'};const TG_perRun=n=>n>=0.01?TG_fmt(n):n>0?`1 in ${TG_fmt(1/n)} runs`:'0';
 const TG_wait=h=>{if(!(h>0))return'never';const hrs=1/h;if(hrs<1/60)return`${Math.max(1,Math.round(hrs*3600))}s`;if(hrs<1)return`${Math.round(hrs*60)}m`;if(hrs<48)return`${hrs.toFixed(hrs<10?1:0)}h`;const d=hrs/24;return d<365?`${d.toFixed(d<10?1:0)} days`:`${(d/365).toFixed(1)} years`};
@@ -58,8 +70,10 @@ function TG_results(){
   const best=Math.max(...rows.map(x=>x.perHour)),hl=(v,b)=>rows.length>1&&b>0&&v===b?' class="tg-best"':'';
   const body=rows.map(x=>`<tr><td><b>Team ${x.i+1}</b><small>${TG_esc(x.lead)}</small></td><td class="${x.m==='fabled'?'tg-fab':''}">${x.m==='fabled'?'Fabled':'Normal'}</td><td>${TG_perRun(x.perRun)}</td><td>${TG_fmt(x.perHour)}</td><td${hl(x.perHour,best)}>${TG_wait(x.perHour)}</td></tr>`).join('');
   const lucks=Object.keys(pre).map(m=>`${m==='fabled'?'Fabled':'Normal'} ${TG_fmt(pre[m].L1)}`).join(', ');
+  const p0=pre[Object.keys(pre)[0]],setOn=S.useSet&&TG_num('setLuck')>0;
+  const luckNote=setOn?`Set luck ${TG_fmt(TG_num('setLuck'))}: ${TG_esc(TG_base(BY.get(S.card))?.name||'')} is ${(p0.share*100).toFixed(p0.share<0.01?3:1)}% of each card drop.`:`Reward luck at F1: ${lucks}.`;
   const tgt=BY.get(S.card),bs=S.borders.length?TG_BORDERS.filter(b=>S.borders.includes(b[0])).map(b=>b[1]).join(''):'';
-  return`<div class="ct-scroll"><table><tr><th>Team</th><th>Mode</th><th>Per run</th><th>Per hour</th><th>Avg wait</th></tr>${body}</table></div><p class="tg-note">${TG_esc(tgt?tgt.name:'')}${bs?` (${S.exact?'exactly':'at least'} ${bs})`:' (any borders)'}. Reward luck at F1: ${lucks}.${tgt&&tgt.isSecret?' Skin chance 1 in 10,000.':''} Restarts not counted.</p>`;
+  return`<div class="ct-scroll"><table><tr><th>Team</th><th>Mode</th><th>Per run</th><th>Per hour</th><th>Avg wait</th></tr>${body}</table></div><p class="tg-note">${TG_esc(tgt?tgt.name:'')}${bs?` (${S.exact?'exactly':'at least'} ${bs})`:' (any borders)'}. ${luckNote}${tgt&&tgt.isSecret?' Skin chance 1 in 10,000.':''} Restarts not counted.</p>`;
 }
 function TG_html(){
   const opts=[...BY.values()].filter(c=>{const b=TG_base(c);return b&&!b.isSecret}).sort((a,b)=>b.rarityValue-a.rarityValue)
@@ -70,6 +84,7 @@ function TG_html(){
 <div class="tg-row"><label class="tg-wide"><span>Weather</span><select data-tg="weather">${Object.entries(TG_W).map(([k,[m,b,n]])=>`<option value="${k}"${k===S.weather?' selected':''}>${n}${m!==1||b?` (×${m} +${b})`:''}</option>`).join('')}</select></label>
 <label class="tg-wide"><span>Target card</span><select data-tg="card"><option value="">Pick a card…</option>${opts}</select></label></div>
 <div class="tg-row tg-borders"><span>Borders</span>${TG_BORDERS.map(([k,l,n])=>`<button type="button" data-tg-border="${k}" class="${S.borders.includes(k)?'on':''}" title="${n}">${l}</button>`).join('')}<label class="tg-check"><input type="checkbox" data-tg="exact"${S.exact?' checked':''}> exactly these (no extra borders)</label></div>
+<div class="tg-row tg-setluck"><label class="tg-check"><input type="checkbox" data-tg="useSet"${S.useSet?' checked':''}> Use set luck</label><input data-tg="setLuck" inputmode="decimal" placeholder="e.g. 150" value="${TG_esc(S.setLuck)}" aria-label="Set luck"><button type="button" data-tg-bestset title="Find the set luck that gives this card the biggest share of each drop">Best for this card</button><small class="tg-setmsg"></small></div>
 <div class="tg-out">${TG_results()}</div>
 <details class="tg-stats"${so?' open':''}><summary>Your stats <small>${TG_statsLine()}</small></summary>
 <div class="tg-grid">${inp('luck','Luck')}${inp('shiny','Shiny Luck')}${inp('awk','Awakened Luck')}${inp('fab','Fabled Luck')}${inp('corr','Corrupted Luck')}${inp('void','Void Luck')}</div>
@@ -90,6 +105,10 @@ root.addEventListener('change',e=>{const el=e.target.closest?.('.card-target [da
 root.addEventListener('click',e=>{
   if(e.target.closest?.('.tg-stats > summary')){setTimeout(()=>{S.statsOpen=!!root.querySelector('.card-target .tg-stats')?.open;TG_save()},0);return}
   const sm=e.target.closest?.('.card-target > summary');if(sm){setTimeout(()=>{S.open=!!root.querySelector('.card-target')?.open;TG_save()},0);return}
+  if(e.target.closest?.('.card-target [data-tg-bestset]')){e.preventDefault();e.stopImmediatePropagation();const P=TG_pool(),m=root.querySelector('.card-target .tg-setmsg');
+    if(P.err){if(m)m.textContent=P.err;return}const bs=TG_bestSet(P);S.setLuck=String(bs.L);S.useSet=true;
+    const i=root.querySelector('.card-target [data-tg="setLuck"]'),c=root.querySelector('.card-target [data-tg="useSet"]');if(i)i.value=S.setLuck;if(c)c.checked=true;
+    if(m)m.textContent=`Best: ${bs.L.toLocaleString('en-US')} (${(bs.share*100).toFixed(bs.share<0.01?3:1)}% of drops)`;TG_save();TG_refresh();return}
   const b=e.target.closest?.('.card-target [data-tg-border]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();
   const k=b.dataset.tgBorder;S.borders=S.borders.includes(k)?S.borders.filter(x=>x!==k):[...S.borders,k];b.classList.toggle('on');TG_save();TG_refresh();
 },true);
@@ -102,7 +121,7 @@ st.textContent=`.card-target{margin-top:14px;border:1px solid var(--line-soft,co
 .card-target label span{display:block;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:10px;font-weight:700;margin-bottom:3px}
 .card-target input:not([type=checkbox]),.card-target select{width:100%;box-sizing:border-box;background:var(--surface-3,color-mix(in oklab,#171e27,color-mix(in oklab,var(--n5) 12%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));border:1px solid var(--line-soft,color-mix(in oklab,#2b3949,color-mix(in oklab,var(--n5) 35%,var(--n0)) var(--th,0%)));border-radius:7px;padding:7px 8px;font-size:12px}
 .tg-row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:flex-end}.tg-wide{flex:1;min-width:200px}
-.tg-borders{align-items:center}.tg-borders>span{color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:10px;font-weight:700;margin-right:2px}
+.tg-borders{align-items:center}.tg-setluck{align-items:center}.tg-setluck .tg-check{margin-left:0}.card-target .tg-setluck input[data-tg="setLuck"]{width:120px}.tg-setluck button{border:1px solid var(--line);background:var(--surface-3);color:var(--text);border-radius:7px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer}.tg-setluck button:hover{border-color:var(--accent);color:var(--accent)}.tg-setmsg{color:var(--muted);font-size:11px}.tg-borders>span{color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:10px;font-weight:700;margin-right:2px}
 .tg-borders button{min-width:30px;border:1px solid var(--line-soft,color-mix(in oklab,#2b3949,color-mix(in oklab,var(--n5) 35%,var(--n0)) var(--th,0%)));background:var(--surface-3,color-mix(in oklab,#171e27,color-mix(in oklab,var(--n5) 12%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#8b99aa,color-mix(in oklab,var(--n10) 10%,var(--n5)) var(--th,0%));border-radius:7px;padding:5px 8px;font-size:11px;font-weight:800;cursor:pointer}
 .tg-borders button.on{border-color:color-mix(in oklab,#d4a017,var(--ink) var(--dk,0%));color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%));background:color-mix(in oklab,#3b2c06,var(--bg) var(--lt,0%))}.tg-check{display:flex;align-items:center;gap:5px;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:11px;margin-left:6px}
 .tg-out{margin-top:12px}.card-target table{width:100%;border-collapse:collapse;font-size:13.5px}
