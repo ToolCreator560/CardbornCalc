@@ -646,6 +646,7 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
 // 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
 PATCH.updateLog=[
   {v:'0.7.2',items:[
+    "New experimental layout: Card table. Your team as big art cards, the library as tiles, and the simulator always in view. Turn it on in Settings under Layout",
     "Card target: Halloween cards and Hollow Harvest weather removed now that the event is over, so best set luck and drop chances are correct again (they still appear as Infinite Tower enemies)"
   ]},
   {v:'0.7.1',items:[
