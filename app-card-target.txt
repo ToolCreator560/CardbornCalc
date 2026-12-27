@@ -10,11 +10,17 @@ if(typeof window==='undefined'||typeof document==='undefined'||window.__cardTarg
 const TG_W={None:[1,0,'No weather'],Event:[1,0,'Event'],TravelingCaravan:[1,0,'Traveling Caravan'],GnomeRaid:[1,0,'Gnome Raid'],IronLegion:[1,2,'Iron Legion'],NewYearsFestival:[1.05,4,"New Year's Festival"],GlaringSun:[1.1,6,'Glaring Sun'],HollowHarvest:[1.1,8,'Hollow Harvest'],DragonsRoost:[1.15,10,"Dragon's Roost"],WarriorsPath:[1.2,15,"Warrior's Path"],ShadowedWorld:[1.5,20,'Shadowed World'],BlackHole:[2,32,'Black Hole'],RipInTime:[2.8,50,'Rip in Time']};
 const TG_FAB_LUCK=1.25,TG_SKIN=1/10000,TG_KEY='cbt-target-v1';
 const TG_lock=c=>c.weatherLock==='HalloweenEvent'?'HollowHarvest':(c.weatherLock||null);
+// #85 the Halloween event ended (2026-12-27): its cards and Hollow Harvest weather no longer drop. Set to true if it returns. Tower enemies are not affected.
+const TG_HALLOWEEN=false;
+const TG_gone=c=>!TG_HALLOWEEN&&(TG_lock(c)==='HollowHarvest'||HOLLOW_HARVEST.has(c.name));
+if(!TG_HALLOWEEN)delete TG_W.HollowHarvest;
 const TG_base=c=>c.isSecret?BY.get(String(c.name).replace(/\s*\([^()]*\)$/,'')):c;
 const TG_esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TG_BORDERS=[['shiny','S','Shiny'],['awk','A','Awakened'],['fab','F','Fabled'],['corr','C','Corrupted'],['void','V','Void']];
 let S={luck:'',shiny:'',awk:'',fab:'',corr:'',void:'',weather:'None',card:'',borders:[],exact:false,open:false,statsOpen:null,useSet:false,setLuck:''};
 try{S={...S,...JSON.parse(localStorage.getItem(TG_KEY)||'{}')}}catch(_){}
+if(!TG_W[S.weather])S.weather='None';
+if(S.card&&BY.get(S.card)&&TG_gone(BY.get(S.card)))S.card='';
 const TG_save=()=>{try{localStorage.setItem(TG_KEY,JSON.stringify(S))}catch(_){}};
 const TG_num=k=>Math.max(0,Number(String(S[k]).replace(/,/g,''))||0);
 const TG_cur=()=>(typeof FABINF!=='undefined'&&FABINF)?'fabled':'normal';
@@ -25,7 +31,7 @@ function TG_pool(){
   const tgt=BY.get(S.card);if(!tgt)return{err:'Pick a target card.'};
   const base=TG_base(tgt);if(!base)return{err:'Unknown card.'};
   const lock=TG_lock(base);if(lock&&lock!==S.weather)return{err:`${base.name} only drops in ${TG_W[lock]?.[2]||lock} weather.`};
-  const pool=[...BY.values()].filter(c=>!c.isSecret&&(!TG_lock(c)||TG_lock(c)===S.weather)).sort((a,b)=>b.rarityValue-a.rarityValue);
+  const pool=[...BY.values()].filter(c=>!c.isSecret&&!TG_gone(c)&&(!TG_lock(c)||TG_lock(c)===S.weather)).sort((a,b)=>b.rarityValue-a.rarityValue);
   const idx=pool.indexOf(base);if(idx<0)return{err:'That card is not in the reward pool.'};
   return{tgt,base,pool,idx};
 }
@@ -76,7 +82,7 @@ function TG_results(){
   return`<div class="ct-scroll"><table><tr><th>Team</th><th>Mode</th><th>Per run</th><th>Per hour</th><th>Avg wait</th></tr>${body}</table></div><p class="tg-note">${TG_esc(tgt?tgt.name:'')}${bs?` (${S.exact?'exactly':'at least'} ${bs})`:' (any borders)'}. ${luckNote}${tgt&&tgt.isSecret?' Skin chance 1 in 10,000.':''} Restarts not counted.</p>`;
 }
 function TG_html(){
-  const opts=[...BY.values()].filter(c=>{const b=TG_base(c);return b&&!b.isSecret}).sort((a,b)=>b.rarityValue-a.rarityValue)
+  const opts=[...BY.values()].filter(c=>{const b=TG_base(c);return b&&!b.isSecret&&!TG_gone(c)}).sort((a,b)=>b.rarityValue-a.rarityValue)
     .map(c=>{const l=TG_lock(TG_base(c));return`<option value="${TG_esc(c.name)}"${c.name===S.card?' selected':''}>${TG_esc(c.name)} (1 in ${typeof compact==='function'?compact(c.rarityValue):c.rarityValue}${l?', '+TG_esc(TG_W[l]?.[2]||l):''})</option>`}).join('');
   const inp=(k,label)=>`<label><span>${label}</span><input data-tg="${k}" inputmode="decimal" value="${TG_esc(S[k])}" placeholder="0"></label>`;
   const so=S.statsOpen==null?!TG_num('luck'):S.statsOpen;

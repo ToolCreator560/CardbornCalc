@@ -645,6 +645,9 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
 
 // 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
 PATCH.updateLog=[
+  {v:'0.7.2',items:[
+    "Card target: Halloween cards and Hollow Harvest weather removed now that the event is over, so best set luck and drop chances are correct again (they still appear as Infinite Tower enemies)"
+  ]},
   {v:'0.7.1',items:[
     "Card target: new \"Use set luck\" option, plus a \"Best for this card\" button that finds the set luck giving that card the biggest share of each drop"
   ]},
