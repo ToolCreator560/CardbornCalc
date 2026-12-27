@@ -33,3 +33,4 @@ How to host it
 
 Saved teams and bans live only in each visitor's own browser (localStorage).
 Nothing is sent anywhere.
+
