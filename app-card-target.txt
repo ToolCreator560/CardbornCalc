@@ -7,7 +7,7 @@
 // floor bonuses add to Shiny/Awakened/Corrupted/Void. Skins: the base card becomes the skin 1 in 10,000 (every skin, confirmed by the user 2026-12-10).
 (function(){
 if(typeof window==='undefined'||typeof document==='undefined'||window.__cardTarget)return;window.__cardTarget=true;
-const TG_W={None:[1,0,'No weather'],Event:[1,0,'Event'],TravelingCaravan:[1,0,'Traveling Caravan'],GnomeRaid:[1,0,'Gnome Raid'],IronLegion:[1,2,'Iron Legion'],NewYearsFestival:[1.05,4,"New Year's Festival"],GlaringSun:[1.1,6,'Glaring Sun'],HollowHarvest:[1.1,8,'Hollow Harvest'],DragonsRoost:[1.15,10,"Dragon's Roost"],WarriorsPath:[1.2,15,"Warrior's Path"],ShadowedWorld:[1.5,20,'Shadowed World'],BlackHole:[2,32,'Black Hole'],RipInTime:[2.8,50,'Rip in Time']};
+const TG_W={None:[1,0,'No weather'],Event:[1,0,'Event'],TravelingCaravan:[1,0,'Traveling Caravan'],GnomeRaid:[1,0,'Gnome Raid'],IronLegion:[1,2,'Iron Legion'],NewYearsFestival:[1.05,4,"New Year's Festival"],GlaringSun:[1.1,6,'Glaring Sun'],HollowHarvest:[1.1,8,'Hollow Harvest'],DragonsRoost:[1.15,10,"Dragon's Roost"],WarriorsPath:[1.2,15,"Warrior's Path"],ShadowedWorld:[1.5,20,'Shadowed World'],BlackHole:[2,32,'Black Hole'],RipInTime:[2.8,50,'Rip in Time'],PolarNight:[3.2,60,'Polar Night']};
 const TG_FAB_LUCK=1.25,TG_SKIN=1/10000,TG_KEY='cbt-target-v1';
 const TG_lock=c=>c.weatherLock==='HalloweenEvent'?'HollowHarvest':(c.weatherLock||null);
 // #85 the Halloween event ended (2026-12-27): its cards and Hollow Harvest weather no longer drop. Set to true if it returns. Tower enemies are not affected.
@@ -51,12 +51,12 @@ function TG_prefix(mode,maxFloor){
   const pCache=new Map(),pCard=L=>{let v=pCache.get(L);if(v!==undefined)return v;v=TG_shareAt(P,L);pCache.set(L,v);return v};
   const H=new Float64Array(maxFloor+1),want=new Set(S.borders);let L1=0;
   for(let f=1;f<=maxFloor;f++){
-    const b=REWARDS_bonuses(f)||{},bx=q=>(Number(b[q])||0)*k;
+    const b=REWARDS_bonuses(f-1)||{},bx=q=>(Number(b[q])||0)*k;
     const L=useSet?setL:((TG_num('luck')+wb)*wm+bx('luck'))*(fab?TG_FAB_LUCK:1);if(f===1)L1=L; // set luck replaces reward luck (no weather, floor bonus or Fabled boost)
     const V=TG_num('void')+bx('void');
     const pr={shiny:Math.min(1,(TG_num('shiny')+bx('shiny'))/100),awk:Math.min(1,(TG_num('awk')+bx('awakened'))/1e6),fab:Math.min(1,TG_num('fab')*(fab?2:1)/1e4),corr:Math.min(1,(TG_num('corr')+bx('corrupted'))/1e5),void:V>0?1/Math.ceil(1e7/V):0};
     let pb=1;for(const [q]of TG_BORDERS){if(want.has(q))pb*=pr[q];else if(S.exact)pb*=1-pr[q]}
-    H[f]=H[f-1]+REWARDS_cardsOnFloor(f)*k*pCard(L)*pb*skin;
+    H[f]=H[f-1]+Math.round(REWARDS_cardsOnFloor(f)*k)*pCard(L)*pb*skin;
   }
   return{H,L1,share:pCard(L1)};
 }

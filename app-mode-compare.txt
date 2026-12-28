@@ -32,7 +32,7 @@ if(typeof REWARDS_resultHtml==='function'){
   REWARDS_resultHtml=function(r){
     const k=MC_factor(r);if(k===1)return MC_baseHtml.apply(this,arguments);
     const c1=REWARDS_cardsOnFloor,c2=REWARDS_totalCards,c3=REWARDS_bonuses;
-    REWARDS_cardsOnFloor=f=>c1(f)*k;REWARDS_totalCards=f=>c2(f)*k;REWARDS_bonuses=f=>{const b=c3(f),o={};for(const q in b)o[q]=Math.round(b[q]*k*10)/10;return o};
+    REWARDS_cardsOnFloor=f=>Math.round(c1(f)*k);REWARDS_totalCards=f=>Math.round(c2(f)*k);REWARDS_bonuses=f=>{const b=c3(f),o={};for(const q in b)o[q]=Math.round(b[q]*k*10)/10;return o};
     try{return MC_baseHtml.apply(this,arguments).replace('INFINITE REWARDS',`INFINITE REWARDS (${MC_label(MC_modeOf(r)).toUpperCase()})`)}
     finally{REWARDS_cardsOnFloor=c1;REWARDS_totalCards=c2;REWARDS_bonuses=c3}
   };

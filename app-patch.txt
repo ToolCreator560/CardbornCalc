@@ -253,17 +253,26 @@ FULL_init=function(f){
   return res;
 };
 
-// 26) newInfiniteRewards: normal Infinite reward scaling from the in-game tooltip (Dec 2026 update).
-//     Cards per floor (midpoint of each tooltip range): 5,7,9,11.5,16,22,30.5,40.5,50.5,62,72,80,90 over the old floor bands, then 100 from floor 651.
+// 26) newInfiniteRewards: Infinite reward scaling from the in-game Rewards tab (updated 2026-12-28, #87).
+//     Cards per floor = round(base x run ramp x 2 x deep multiplier): base 6,8,10,12,15,18,22,25,28,32,36,40,45,50 over the floor bands; the ramp is the
+//     same 45% -> 100% (floor 25 to 250) as the floor bonuses; the deep multiplier grows from 1x at floor 250 to 5.5x at floor 1,000 (power 1.2), then stays.
+//     This gives every number in both in-game tables (17 bands, plus floors 250, 500, 750 and 1,000). Fabled = 1.5x, rounded per floor.
 //     Floor bonuses at full value: +16 Luck per 5 floors, +0.8 Shiny per 10, +2 Awakened per 15, +1 Corrupted per 12, +2 Void per 20.
 //     They ramp linearly from 45% at floor 25 to 100% at floor 250 (floors below 25 count at 45%).
 PATCH.newInfiniteRewards=true;
 if(PATCH.newInfiniteRewards&&typeof REWARDS_bonuses==='function'){
-  const NR_BANDS=[[1,9,5],[10,19,7],[20,34,9],[35,49,11.5],[50,74,16],[75,99,22],[100,149,30.5],[150,189,40.5],[190,225,50.5],[226,325,62],[326,450,72],[451,525,80],[526,650,90],[651,Infinity,100]];
+  const NR_BASE=[[651,50],[526,45],[451,40],[326,36],[226,32],[190,28],[150,25],[100,22],[75,18],[50,15],[35,12],[20,10],[10,8],[1,6]];
   const NR_STEPS={luck:[5,16],shiny:[10,.8],awakened:[15,2],corrupted:[12,1],void:[20,2]};
   const NR_ramp=f=>f<=25?.45:f>=250?1:.45+.55*(f-25)/225;
-  REWARDS_cardsOnFloor=function(f){f=Math.max(1,Math.floor(Number(f)||1));for(const[a,b,n]of NR_BANDS)if(f>=a&&f<=b)return n;return 100};
-  REWARDS_totalCards=function(floor){floor=Math.max(0,Math.floor(Number(floor)||0));let t=0;for(const[a,b,n]of NR_BANDS){if(floor<a)break;t+=(Math.min(floor,b)-a+1)*n}return t};
+  const NR_deep=f=>f<=250?1:f>=1000?5.5:1+4.5*Math.pow((f-250)/750,1.2);
+  const NR_floorCards=f=>Math.round(NR_BASE.find(x=>f>=x[0])[1]*2*NR_ramp(f)*NR_deep(f));
+  const NR_int=f=>Math.max(0,Math.floor(Number(f)||0));
+  // Running totals up to floor 1,000; every floor after that gives the same amount.
+  const NR_table=k=>{const one=f=>Math.round(NR_floorCards(f)*k),sum=[0];for(let f=1;f<=1000;f++)sum[f]=sum[f-1]+one(f);const top=one(1000);return{one:f=>f>=1000?top:one(Math.max(1,f)),total:f=>f<=1000?sum[f]:sum[1000]+(f-1000)*top}};
+  PATCH.rewardTable=NR_table;
+  const NR_n=NR_table(1);
+  REWARDS_cardsOnFloor=f=>NR_n.one(NR_int(f));
+  REWARDS_totalCards=f=>NR_n.total(NR_int(f));
   REWARDS_bonuses=function(floor){
     floor=Math.max(0,Math.floor(Number(floor)||0));const out={};
     for(const[k,[step,gain]]of Object.entries(NR_STEPS)){
@@ -299,9 +308,9 @@ if(FABINF){
     return{hp,atk:Math.max(1,Math.floor(hp/2))};
   };
   if(typeof REWARDS_bonuses==='function'){
-    const FI_cof=REWARDS_cardsOnFloor,FI_tot=REWARDS_totalCards,FI_bon=REWARDS_bonuses;
-    REWARDS_cardsOnFloor=f=>FI_cof(f)*1.5;
-    REWARDS_totalCards=f=>FI_tot(f)*1.5;
+    const FI_bon=REWARDS_bonuses,FI_t=PATCH.rewardTable(1.5),FI_int=f=>Math.max(0,Math.floor(Number(f)||0));
+    REWARDS_cardsOnFloor=f=>FI_t.one(FI_int(f));
+    REWARDS_totalCards=f=>FI_t.total(FI_int(f));
     REWARDS_bonuses=f=>{const b=FI_bon(f),o={};for(const k in b)o[k]=Math.round(b[k]*1.5*10)/10;return o};
   }
 }
@@ -645,6 +654,11 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
 
 // 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
 PATCH.updateLog=[
+  {v:'0.7.3',items:[
+    "Polar Night: Rimeglass Herald, Hoarfrost Colossus, Boreal Wyrm and The Pale Regent added with their normal and Fabled abilities, as team cards and as Infinite Tower enemies",
+    "Card target: Polar Night weather added",
+    "Infinite rewards updated to the new in-game numbers: cards per floor keep growing after floor 250, up to 550 (Fabled 825) at floor 1,000"
+  ]},
   {v:'0.7.2',items:[
     "New experimental layout: Card table. Your team as big art cards, the library as tiles, and the simulator always in view. Turn it on in Settings under Layout",
     "Card target: Halloween cards and Hollow Harvest weather removed now that the event is over, so best set luck and drop chances are correct again (they still appear as Infinite Tower enemies)"
@@ -751,7 +765,7 @@ PATCH.warlordAttackOnly=true;
 if(typeof time==='function'){time=function(sec){sec=Math.max(0,Number(sec)||0);if(sec<9.95)return sec.toFixed(1)+'s';const t=Math.round(sec);if(t<60)return t+'s';if(t<3600)return`${Math.floor(t/60)}m ${t%60}s`;const m=Math.round(sec/60);return`${Math.floor(m/60)}h ${m%60}m`}}
 // #62 localArt: card art for event cards the calc had no picture for (cropped from player screenshots, stored in ./img/).
 //     Used wherever the calc shows card art (library, visual replay, loss log). Skins without their own art use the base card's.
-if(typeof window!=='undefined'&&typeof img==='function'&&!window.__localArt){const ART_local={"The Pumpkin King":'./img/the-pumpkin-king.jpg',"Jack-o'-Lantern":'./img/jack-o-lantern.jpg',"Jack-o'-Lantern(Will-o'-Wisp)":'./img/jack-o-lantern-will-o-wisp.jpg',"Samhain, Lord of the Last Harvest":'./img/samhain.jpg',"Solara, the Dawn Herald":'./img/solara.jpg',"Aeon, Keeper of Hours":'./img/aeon.jpg',"Headless Horseman":'./img/headless-horseman.jpg',"Banshee":'./img/banshee.jpg',"Lantern Warden":'./img/lantern-warden.jpg',"Candy Golem":'./img/candy-golem.jpg',"Caesar, Eternal Conqueror(Timeless)":'./img/caesar-timeless.jpg',"Vampire(The Count)":'./img/vampire-the-count.jpg',"Flare King(Solar Emperor)":'./img/flare-king-solar-emperor.jpg',"Janus, God of Beginnings(Eternal)":'./img/janus-eternal.jpg',"Werewolf(Blood Moon)":'./img/werewolf-blood-moon.jpg',"Witch(Hag of Hallows)":'./img/witch-hag-of-hallows.jpg'};
+if(typeof window!=='undefined'&&typeof img==='function'&&!window.__localArt){const ART_local={"Rimeglass Herald":'./img/rimeglass-herald.jpg',"Hoarfrost Colossus":'./img/hoarfrost-colossus.jpg',"Boreal Wyrm":'./img/boreal-wyrm.jpg',"The Pale Regent":'./img/the-pale-regent.jpg',"The Pumpkin King":'./img/the-pumpkin-king.jpg',"Jack-o'-Lantern":'./img/jack-o-lantern.jpg',"Jack-o'-Lantern(Will-o'-Wisp)":'./img/jack-o-lantern-will-o-wisp.jpg',"Samhain, Lord of the Last Harvest":'./img/samhain.jpg',"Solara, the Dawn Herald":'./img/solara.jpg',"Aeon, Keeper of Hours":'./img/aeon.jpg',"Headless Horseman":'./img/headless-horseman.jpg',"Banshee":'./img/banshee.jpg',"Lantern Warden":'./img/lantern-warden.jpg',"Candy Golem":'./img/candy-golem.jpg',"Caesar, Eternal Conqueror(Timeless)":'./img/caesar-timeless.jpg',"Vampire(The Count)":'./img/vampire-the-count.jpg',"Flare King(Solar Emperor)":'./img/flare-king-solar-emperor.jpg',"Janus, God of Beginnings(Eternal)":'./img/janus-eternal.jpg',"Werewolf(Blood Moon)":'./img/werewolf-blood-moon.jpg',"Witch(Hag of Hallows)":'./img/witch-hag-of-hallows.jpg'};
   const ART_pick=c=>{const n=String(c?.name||''),m=/^(.+?)\s*\([^()]*\)$/.exec(n);return ART_local[n]||(m?ART_local[m[1]]:'')||''};
   if(typeof PATCH_imageSources==='function'){const ART_srcs=PATCH_imageSources;PATCH_imageSources=function(c){const ex=ART_local[String(c?.name||'')];if(ex)return[ex];const l=ART_srcs.apply(this,arguments)||[];if(l.length)return l;const a=ART_pick(c);return a?[a]:l}}
   window.__localArt=true;
@@ -806,4 +820,168 @@ function FULL_luckTarget(f,team){
   if(front>i)return FULL_next(f,team);          // it was the front card: normal pass to the card behind it
   for(let j=front+1;j<team.length;j++)if(alive(team[j]))return team[j];
   return null;                                  // only the front card left: nothing is passed (test: Lich King in front got nothing)
+}
+
+// #87 polarNight: Polar Night weather (x3.2 Luck, +60) and its 4 cards, from in-game card screenshots (2026-12-28).
+//     Stat multiplier x10: matches HP and ATK of all 4 cards exactly, normal and Fabled.
+//     Rimeglass Herald (Guiding Star): at battle start protect the strongest teammate: once, instead of dying it stays at 50% HP and the attacker is frozen 1 turn.
+//       On death, living allies +25% damage. Fabled also marks the strongest enemy: +20% damage taken.
+//     Hoarfrost Colossus (Living Glacier): starts with a barrier of 100%/150% max HP that reflects 30%/50% of what it absorbs; a break freezes all enemies 1 turn
+//       and doubles its damage. Fabled refills a damaged (or broken) barrier once, on a kill.
+//     Boreal Wyrm (Absolute Zero): each attack steals 15%/25% of the target's damage and adds Frostbite; 2 stacks freeze for 1 turn; hitting a frozen target
+//       shatters it for x3/x4 damage + 15% of its max HP. Fabled freezes the opponent on entry.
+//     The Pale Regent (The Last Kingdom): on entry +25% HP and damage per fallen ally; each spirit adds 35%/50% of its original damage to each hit; a lethal hit
+//       spends one spirit to survive at 40%/60% HP; spending the last freezes all enemies 1 turn and doubles its damage (Fabled: also a 2nd attack each turn).
+//     ASSUMPTIONS (not tested in game): "strongest" = highest HP + 2x ATK; the Herald's protection stays after the Herald dies, and like Samhain and Glacial Goliath
+//       it does not save from ability damage (guidingStarStopsAbilities); the barrier works like other health shields (ability damage goes past it);
+//       a target the Wyrm froze can be shattered by its next attack even though the skipped turn has passed, once per freeze, and the skipped turn still happens;
+//       the Wyrm's steal also counts on a killing hit; the Regent's 25% adds up (3 fallen = +75%) and only allies fallen before its entry count.
+PATCH.polarNight=true;PATCH.guidingStarStopsAbilities=false;
+if(WEATHER&&!WEATHER.PolarNight)WEATHER.PolarNight=10;
+const PN_CARDS=[
+ ['Rimeglass Herald',9e6,'Guiding Star','At battle start, protect your strongest teammate. Once, save them from death at 50% HP and freeze the attacker for 1 turn. On death, grant living allies +25% damage.','At battle start, mark the strongest enemy to take 20% more damage and protect your strongest teammate. Once, save them at 50% HP and freeze the attacker for 1 turn. On death, grant living allies +25% damage.'],
+ ['Hoarfrost Colossus',280e6,'Living Glacier','Start with a barrier equal to 100% of max HP. Reflect 30% of absorbed damage. When it breaks, freeze all enemies for 1 turn and permanently double your damage.','Start with a 150% max HP barrier that reflects 50% of absorbed damage. Each break freezes all enemies for 1 turn and doubles your damage. Once, refill a damaged barrier on a kill.'],
+ ['Boreal Wyrm',4e9,'Absolute Zero',"Each attack steals 15% of the target's damage and adds Frostbite. At 2 stacks, freeze for 1 turn. Shatter a frozen target for 3x damage plus 15% of its max HP.","Freeze the opponent on entry. Each attack steals 25% of its target's damage and adds Frostbite. At 2 stacks, freeze for 1 turn. Shatter a frozen target for 4x damage plus 15% of its max HP."],
+ ['The Pale Regent',40e9,'The Last Kingdom','On entry, gain 25% HP and damage per fallen ally. Their spirits add 35% of their original damage to each hit. Sacrifice one to survive at 40% HP. The last freezes all enemies for 1 turn and doubles your damage forever.','On entry, gain 25% HP and damage per fallen ally. Spirits add 50% of their original damage to each hit. Sacrifice one to survive at 60% HP. The last freezes all enemies for 1 turn, doubles your damage and grants a second attack each turn.']];
+if(PATCH.polarNight){
+  for(const [name,rv,ab,desc,fdesc] of PN_CARDS){if(BY.has(name))continue;const c={name,rarityValue:rv,imageId:null,croppedImageId:null,ability:{name:ab,desc},isSecret:false,weatherLock:'PolarNight'};CARDS.push(c);POOL.push(c);BY.set(name,c);if(!FABLED[ab])FABLED[ab]=fdesc}
+  const PN_on=(f,ctx,n)=>!!f&&f.ability?.name===n&&FULL_enabled(f,ctx);
+  const PN_strongest=list=>[...list].sort((a,b)=>(b.max+2*b.atk)-(a.max+2*a.atk))[0]||null;
+  const PN_sum=f=>(f._spirits||[]).reduce((s,x)=>s+x.atk,0);
+  // Battle-log lines: collected only while a battle is replayed for the log, written just before the next logged event.
+  let PN_notes=null;
+  const PN_note=(f,text)=>{if(PN_notes)PN_notes.push({turn:FULL_CONTEXT?.turn||0,team:FULL_teamName(f),card:f.card?.name||'Unknown',detail:`${f.ability?.name||'Ability'} — ${text}`})};
+  const PN_flush=events=>{if(PN_notes&&events)for(const n of PN_notes.splice(0))events.push({type:'ability',...n})};
+  const PN_baseLogEvent=FULL_logEvent;
+  FULL_logEvent=function(events,e){PN_flush(events);return PN_baseLogEvent.apply(this,arguments)};
+  const PN_baseBattle=battle;
+  battle=function(pt,et,r,cid,debug=false){PN_notes=debug?[]:null;try{const b=PN_baseBattle.apply(this,arguments);PN_flush(b?.debug?.events);return b}finally{PN_notes=null}};
+
+  const PN_baseTeamStart=teamStart;
+  teamStart=function(own,foes,cid){
+    const out=PN_baseTeamStart.apply(this,arguments),ctx=FULL_CONTEXT;
+    for(const f of [...own]){
+      if(PN_on(f,ctx,'Guiding Star')){
+        const ally=PN_strongest(FULL_alive(own).filter(x=>x!==f));
+        if(ally){ally._guides=(ally._guides||[]).concat(f);PN_note(f,`protects ${ally.card.name}`)}
+        if(FULL_fab(f)){const e=PN_strongest(FULL_alive(foes));if(e){FULL_init(e);e._ampTaken=(e._ampTaken||0)+.20;PN_note(f,`marks ${e.card.name}: takes 20% more damage`)}}
+      }else if(PN_on(f,ctx,'Living Glacier')){
+        const had=f.shieldHp||0;FULL_addHpShield(f,Math.floor(f.max*(FULL_fab(f)?1.5:1)));
+        f._glacierMax=f._glacier=Math.max(0,(f.shieldHp||0)-had);
+      }
+    }
+    return out;
+  };
+
+  // The barrier is part of the card's health shield; other shields are used up first.
+  function PN_barrier(t,a,r,ctx,meta){
+    const left=Math.min(t._glacier,t.shieldHp||0),took=t._glacier-left;
+    if(!(took>0))return;
+    t._glacier=left;
+    if(t.dead||!PN_on(t,ctx,'Living Glacier'))return;
+    const fab=FULL_fab(t);
+    if(left<=0){for(const e of FULL_alive(FULL_enemyTeam(t,ctx)))FULL_freeze(e,1);t.atk*=2;PN_note(t,'barrier broke: all enemies frozen for 1 turn, damage doubled')}
+    if(a&&a!==t&&a.side!==t.side&&!a.dead&&a.hp>0&&!meta?.reflect){
+      const d=Math.floor(took*(fab?.50:.30));
+      if(d>0){PN_note(t,`barrier absorbed ${PATCH_k(took)} and reflected ${PATCH_k(d)} damage onto ${a.card.name}`);FULL_effectDamage(t,a,d,r,ctx,true,{reflect:true})}
+    }
+  }
+  const PN_baseIncoming=incoming;
+  incoming=function(t,a,d,r,ctx,ignore=false,meta={}){
+    const out=PN_baseIncoming.apply(this,arguments);
+    if(t&&t._glacier>0){
+      // The reflect can hurt the attacker right away; the hit's leftover damage still lands afterwards.
+      PN_barrier(t,a,r,ctx,meta);
+    }
+    return out;
+  };
+  // Reflects are soaked by health shields outside incoming() (see #37), so check the barrier after effect damage too.
+  queueMicrotask(()=>{
+    const PN_baseEffect=FULL_effectDamage;
+    FULL_effectDamage=function(a,t,d,r,ctx,ignore=false,meta={}){
+      const out=PN_baseEffect.apply(this,arguments);
+      if(t&&t._glacier>0&&!t.dead)PN_barrier(t,a,r,ctx,meta);
+      return out;
+    };
+  });
+
+  const PN_baseEnter=enter;
+  enter=function(f,t,own,foes,r,ctx){
+    const out=PN_baseEnter.apply(this,arguments);
+    if(!f||f._pnEntered||f._borrowed)return out;
+    if(PN_on(f,ctx,'Absolute Zero')){
+      f._pnEntered=true;
+      const e=t&&!t.dead&&t.hp>0?t:FULL_active(foes);
+      if(FULL_fab(f)&&e){FULL_freeze(e,1);if(e.frozen>0)e._azFrozen=true}
+    }else if(PN_on(f,ctx,'The Last Kingdom')){
+      f._pnEntered=true;
+      const fallen=own.filter(x=>x&&x!==f&&x.dead);
+      if(fallen.length){f._spirits=fallen.map(x=>({name:x.card?.name||'Ally',atk:x._originalAtk||x.atk||0}));buff(f,.25*fallen.length);PN_note(f,`${fallen.length} fallen ${fallen.length===1?'ally':'allies'}: +${25*fallen.length}% HP and damage, spirits add ${PATCH_k(PN_sum(f)*(FULL_fab(f)?.50:.35))} damage to each hit`)}
+    }
+    return out;
+  };
+
+  const PN_baseTurnStart=turnStart;
+  turnStart=function(f,t,own,foes,r,ctx){
+    const out=PN_baseTurnStart.apply(this,arguments);
+    if(out&&f?._kingdomSecond&&PN_on(f,ctx,'The Last Kingdom'))out.attacks=(out.attacks||0)+1;
+    return out;
+  };
+
+  const PN_basePrepareHit=FULL_prepareHit;
+  FULL_prepareHit=function(actor,target,foes,r,ctx,hitNo,totalHits,baseMult){
+    const out=PN_basePrepareHit.apply(this,arguments);
+    if(actor?._gsNow&&PATCH.gunshinExtraIsPlain)return out; // Gunshin's extra attack is a plain hit
+    const e=out?.target||target;
+    if(e&&PN_on(actor,ctx,'Absolute Zero')){
+      if(!(e.frozen>0))e._azSpent=false;
+      if(e._azFrozen||(e.frozen>0&&!e._azSpent)){
+        const m=FULL_fab(actor)?4:3,extra=Math.floor(e.max*.15);
+        out.mult*=m;out.flat+=extra;e._azFrozen=false;e._azSpent=e.frozen>0;
+        PN_note(actor,`shatters frozen ${e.card.name}: ${m}x damage + ${PATCH_k(extra)} (15% of its max HP)`);
+      }
+    }else if(actor?._spirits?.length&&PN_on(actor,ctx,'The Last Kingdom'))out.flat+=Math.floor(PN_sum(actor)*(FULL_fab(actor)?.50:.35));
+    return out;
+  };
+
+  const PN_baseAfter=after;
+  after=function(f,t,dealt,own,foes,r,ctx,killed,meta={}){
+    const out=PN_baseAfter.apply(this,arguments);
+    if(t&&PN_on(f,ctx,'Absolute Zero')){
+      const cut=Math.min(Math.max(0,t.atk-1),Math.floor(t.atk*(FULL_fab(f)?.25:.15)));t.atk-=cut;f.atk+=cut;
+      if(!t.dead&&t.hp>0){
+        t._frostbite=(t._frostbite||0)+1;
+        if(t._frostbite>=2){t._frostbite=0;FULL_freeze(t,1);if(t.frozen>0){t._azFrozen=true;t._azSpent=false;PN_note(f,`2 Frostbite: ${t.card.name} is frozen for 1 turn`)}}
+      }
+    }
+    return out;
+  };
+
+  const PN_baseDie=die;
+  die=function(f,k,team,foes,r,ctx){
+    if(!f||f.dead||f.hp>0)return PN_baseDie.apply(this,arguments);
+    const enemy=k&&k.side!==f.side&&!k.dead?k:null;
+    if(f._guides?.length&&(PATCH.guidingStarStopsAbilities||!f._abilityKill)){
+      const by=f._guides.shift();f._abilityKill=false;
+      f.hp=Math.max(1,Math.floor(f.max*.50));if(enemy)FULL_freeze(enemy,1);
+      PN_note(by,`saved ${f.card.name} from death at 50% HP${enemy?` and froze ${enemy.card.name} for 1 turn`:''}`);
+      return false;
+    }
+    if(f._spirits?.length&&f.ability?.name==='The Last Kingdom'&&FULL_deathEnabled(f,ctx)){
+      const fab=FULL_fab(f),s=f._spirits.shift();f._abilityKill=false;
+      f.hp=Math.max(1,Math.floor(f.max*(fab?.60:.40)));
+      const last=!f._spirits.length;
+      if(last){for(const e of FULL_alive(FULL_enemyTeam(f,ctx)))FULL_freeze(e,1);f.atk*=2;if(fab)f._kingdomSecond=true}
+      PN_note(f,`sacrificed the spirit of ${s.name} to survive at ${fab?60:40}% HP${last?`; last spirit: all enemies frozen for 1 turn, damage doubled${fab?', two attacks each turn':''}`:''}`);
+      return false;
+    }
+    const i=Array.isArray(team)?team.indexOf(f):-1,offField=i>0&&team.slice(0,i).some(x=>x&&!x.dead);
+    const star=f.ability?.name==='Guiding Star'&&!f._starDone&&FULL_deathEnabled(f,ctx)&&!(PATCH.offFieldNoDeathTriggers&&offField);
+    const died=PN_baseDie.apply(this,arguments);
+    if(died&&star){f._starDone=true;for(const x of FULL_alive(team))HW_atk(x,.25);PN_note(f,'on death, living allies gain 25% damage')}
+    if(died&&enemy&&!enemy.dead&&enemy._glacierMax&&!enemy._glacierRefilled&&enemy._glacier<enemy._glacierMax&&FULL_fab(enemy)&&PN_on(enemy,ctx,'Living Glacier')){
+      enemy._glacierRefilled=true;FULL_addHpShield(enemy,enemy._glacierMax-enemy._glacier);enemy._glacier=enemy._glacierMax;PN_note(enemy,'barrier refilled after a kill');
+    }
+    return died;
+  };
 }
