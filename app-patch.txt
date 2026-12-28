@@ -828,20 +828,20 @@ function FULL_luckTarget(f,team){
 //       On death, living allies +25% damage. Fabled also marks the strongest enemy: +20% damage taken.
 //     Hoarfrost Colossus (Living Glacier): starts with a barrier of 100%/150% max HP that reflects 30%/50% of what it absorbs; a break freezes all enemies 1 turn
 //       and doubles its damage. Fabled refills a damaged (or broken) barrier once, on a kill.
-//     Boreal Wyrm (Absolute Zero): each attack steals 15%/25% of the target's damage and adds Frostbite; 2 stacks freeze for 1 turn; hitting a frozen target
+//     Boreal Wyrm (Absolute Zero), nerfed text (2026-12-28, no more damage steal): each attack adds 1 Frostbite; 2 stacks freeze for 1 turn; hitting a frozen target
 //       shatters it for x3/x4 damage + 15% of its max HP. Fabled freezes the opponent on entry.
 //     The Pale Regent (The Last Kingdom): on entry +25% HP and damage per fallen ally; each spirit adds 35%/50% of its original damage to each hit; a lethal hit
 //       spends one spirit to survive at 40%/60% HP; spending the last freezes all enemies 1 turn and doubles its damage (Fabled: also a 2nd attack each turn).
 //     ASSUMPTIONS (not tested in game): "strongest" = highest HP + 2x ATK; the Herald's protection stays after the Herald dies, and like Samhain and Glacial Goliath
 //       it does not save from ability damage (guidingStarStopsAbilities); the barrier works like other health shields (ability damage goes past it);
 //       a target the Wyrm froze can be shattered by its next attack even though the skipped turn has passed, once per freeze, and the skipped turn still happens;
-//       the Wyrm's steal also counts on a killing hit; the Regent's 25% adds up (3 fallen = +75%) and only allies fallen before its entry count.
+//       the Regent's 25% adds up (3 fallen = +75%) and only allies fallen before its entry count.
 PATCH.polarNight=true;PATCH.guidingStarStopsAbilities=false;
 if(WEATHER&&!WEATHER.PolarNight)WEATHER.PolarNight=10;
 const PN_CARDS=[
  ['Rimeglass Herald',9e6,'Guiding Star','At battle start, protect your strongest teammate. Once, save them from death at 50% HP and freeze the attacker for 1 turn. On death, grant living allies +25% damage.','At battle start, mark the strongest enemy to take 20% more damage and protect your strongest teammate. Once, save them at 50% HP and freeze the attacker for 1 turn. On death, grant living allies +25% damage.'],
  ['Hoarfrost Colossus',280e6,'Living Glacier','Start with a barrier equal to 100% of max HP. Reflect 30% of absorbed damage. When it breaks, freeze all enemies for 1 turn and permanently double your damage.','Start with a 150% max HP barrier that reflects 50% of absorbed damage. Each break freezes all enemies for 1 turn and doubles your damage. Once, refill a damaged barrier on a kill.'],
- ['Boreal Wyrm',4e9,'Absolute Zero',"Each attack steals 15% of the target's damage and adds Frostbite. At 2 stacks, freeze for 1 turn. Shatter a frozen target for 3x damage plus 15% of its max HP.","Freeze the opponent on entry. Each attack steals 25% of its target's damage and adds Frostbite. At 2 stacks, freeze for 1 turn. Shatter a frozen target for 4x damage plus 15% of its max HP."],
+ ['Boreal Wyrm',4e9,'Absolute Zero',"Each attack adds 1 stack of Frostbite. At 2 stacks, freeze for 1 turn. Shatter a frozen target for 3x damage plus 15% of its max HP.","Freeze the opponent on entry. Each attack adds 1 stack of Frostbite. At 2 stacks, freeze for 1 turn. Shatter a frozen target for 4x damage plus 15% of its max HP."],
  ['The Pale Regent',40e9,'The Last Kingdom','On entry, gain 25% HP and damage per fallen ally. Their spirits add 35% of their original damage to each hit. Sacrifice one to survive at 40% HP. The last freezes all enemies for 1 turn and doubles your damage forever.','On entry, gain 25% HP and damage per fallen ally. Spirits add 50% of their original damage to each hit. Sacrifice one to survive at 60% HP. The last freezes all enemies for 1 turn, doubles your damage and grants a second attack each turn.']];
 if(PATCH.polarNight){
   for(const [name,rv,ab,desc,fdesc] of PN_CARDS){if(BY.has(name))continue;const c={name,rarityValue:rv,imageId:null,croppedImageId:null,ability:{name:ab,desc},isSecret:false,weatherLock:'PolarNight'};CARDS.push(c);POOL.push(c);BY.set(name,c);if(!FABLED[ab])FABLED[ab]=fdesc}
@@ -948,7 +948,6 @@ if(PATCH.polarNight){
   after=function(f,t,dealt,own,foes,r,ctx,killed,meta={}){
     const out=PN_baseAfter.apply(this,arguments);
     if(t&&PN_on(f,ctx,'Absolute Zero')){
-      const cut=Math.min(Math.max(0,t.atk-1),Math.floor(t.atk*(FULL_fab(f)?.25:.15)));t.atk-=cut;f.atk+=cut;
       if(!t.dead&&t.hp>0){
         t._frostbite=(t._frostbite||0)+1;
         if(t._frostbite>=2){t._frostbite=0;FULL_freeze(t,1);if(t.frozen>0){t._azFrozen=true;t._azSpent=false;PN_note(f,`2 Frostbite: ${t.card.name} is frozen for 1 turn`)}}
