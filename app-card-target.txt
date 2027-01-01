@@ -75,32 +75,77 @@ function TG_results(){
   const best=Math.max(...rows.map(x=>x.perHour)),hl=(v,b)=>rows.length>1&&b>0&&v===b?' class="tg-best"':'';
   const body=rows.map(x=>`<tr><td><b>Team ${x.i+1}</b><small>${TG_esc(x.lead)}</small></td><td class="${x.m==='fabled'?'tg-fab':''}">${x.m==='fabled'?'Fabled':'Normal'}</td><td>${TG_perRun(x.perRun)}</td><td>${TG_fmt(x.perHour)}</td><td${hl(x.perHour,best)}>${TG_wait(x.perHour)}</td></tr>`).join('');
   const lucks=Object.keys(pre).map(m=>`${m==='fabled'?'Fabled':'Normal'} ${TG_fmt(pre[m].L1)}`).join(', ');
-  const p0=pre[Object.keys(pre)[0]],setOn=S.useSet&&TG_num('setLuck')>0;
-  const luckNote=setOn?`Set luck ${TG_fmt(TG_num('setLuck'))}: ${TG_esc(TG_base(BY.get(S.card))?.name||'')} is ${(p0.share*100).toFixed(p0.share<0.01?3:1)}% of each card drop.`:`Reward luck at F1: ${lucks}.`;
+  const setOn=S.useSet&&TG_num('setLuck')>0;
+  const luckNote=setOn?'':` Reward luck at floor 1: ${lucks}.`;
   const tgt=BY.get(S.card),bs=S.borders.length?TG_BORDERS.filter(b=>S.borders.includes(b[0])).map(b=>b[1]).join(''):'';
-  return`<div class="ct-scroll"><table><tr><th>Team</th><th>Mode</th><th>Per run</th><th>Per hour</th><th>Avg wait</th></tr>${body}</table></div><p class="tg-note">${TG_esc(tgt?tgt.name:'')}${bs?` (${S.exact?'exactly':'at least'} ${bs})`:' (any borders)'}. ${luckNote}${tgt&&tgt.isSecret?' Skin chance 1 in 10,000.':''} Restarts not counted.</p>`;
+  // A wanted border with no luck entered makes the wait far too long or "never", so say so.
+  const need=TG_BORDERS.filter(([k])=>S.borders.includes(k)&&!TG_num(k)).map(b=>b[2]),needNote=need.length?`<p class="tg-need">Enter your ${need.join(', ').replace(/, ([^,]*)$/,' and $1')} Luck under Your stats to see a real wait time.</p>`:'';
+  return`${needNote}<div class="ct-scroll"><table><tr><th>Team</th><th>Mode</th><th>Per run</th><th>Per hour</th><th>Avg wait</th></tr>${body}</table></div><p class="tg-note">${TG_esc(tgt?tgt.name:'')}${bs?` with ${S.exact?'exactly':'at least'} ${bs}`:' with any borders'}.${luckNote}${tgt&&tgt.isSecret?' Skin chance 1 in 10,000.':''} Restarts not counted.</p>`;
 }
+// #93 searchable target card: type part of a name (or a weather / "holiday rift") and pick from the list.
+const TG_rar=c=>'1 in '+(typeof compact==='function'?compact(c.rarityValue):c.rarityValue);
+const TG_tag=c=>{const b=TG_base(c),l=TG_lock(b);return TG_rift(c)||TG_rift(b)?'Holiday Rift':l?(TG_W[l]?.[2]||l):''};
+const TG_label=n=>{const c=BY.get(n);return c?`${c.name} (${TG_rar(c)})`:''};
+const TG_norm=t=>String(t).toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+let TG_all=null;
+const TG_cards=()=>TG_all||(TG_all=[...BY.values()].filter(c=>{const b=TG_base(c);return b&&!b.isSecret}).sort((a,b)=>b.rarityValue-a.rarityValue).map(c=>({c,name:TG_norm(c.name),all:TG_norm(c.name+' '+TG_tag(c))})));
+function TG_find(q){
+  const n=TG_norm(q);if(!n)return TG_cards().map(x=>x.c);const w=n.split(' ');
+  // an exact name comes first, then names starting with the search, then names with a word starting with it, then the rest
+  const rank=x=>x.name===n?-1:x.name.startsWith(n)?0:(' '+x.name).includes(' '+n)?1:2;
+  return TG_cards().filter(x=>w.every(k=>x.all.includes(k))).map(x=>[rank(x),x.c]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+}
+const TG_box=()=>({i:root.querySelector('.card-target [data-tg-find]'),l:root.querySelector('.card-target .tg-list')});
+function TG_openList(q){
+  const{i,l}=TG_box();if(!i||!l)return;const list=TG_find(q);
+  l.innerHTML=list.length?list.map((c,k)=>`<div role="option" id="tg-o${k}" data-tg-pick="${TG_esc(c.name)}" aria-selected="${c.name===S.card}"><b>${TG_esc(c.name)}</b><small>${TG_esc(TG_tag(c))}</small><em>${TG_rar(c)}</em></div>`).join(''):'<p>No card matches that.</p>';
+  l.hidden=false;i.setAttribute('aria-expanded','true');
+  const cur=q?0:Math.max(0,list.findIndex(c=>c.name===S.card));TG_mark(cur);
+}
+function TG_mark(k){
+  const{i,l}=TG_box(),o=[...l.querySelectorAll('[data-tg-pick]')];if(!o.length){i.removeAttribute('aria-activedescendant');return}
+  k=Math.max(0,Math.min(o.length-1,k));o.forEach((x,n)=>x.classList.toggle('at',n===k));const e=o[k];i.setAttribute('aria-activedescendant',e.id);
+  if(e.offsetTop<l.scrollTop)l.scrollTop=e.offsetTop;else if(e.offsetTop+e.offsetHeight>l.scrollTop+l.clientHeight)l.scrollTop=e.offsetTop+e.offsetHeight-l.clientHeight;
+}
+function TG_closeList(){const{i,l}=TG_box();if(!i||!l||l.hidden)return;l.hidden=true;l.innerHTML='';i.value=TG_label(S.card);i.setAttribute('aria-expanded','false');i.removeAttribute('aria-activedescendant')}
+function TG_pick(name){TG_set({dataset:{tg:'card'},type:'select-one',value:name});TG_closeList();TG_save();TG_refresh()}
+root.addEventListener('focusin',e=>{const i=e.target;if(i.matches?.('.card-target [data-tg-find]')){i.select();TG_openList('')}});
+root.addEventListener('focusout',e=>{if(e.target.matches?.('.card-target [data-tg-find]'))TG_closeList()});
+root.addEventListener('input',e=>{if(e.target.matches?.('.card-target [data-tg-find]')){e.stopImmediatePropagation();TG_openList(e.target.value)}},true);
+root.addEventListener('mousedown',e=>{if(e.target.closest?.('.card-target .tg-list'))e.preventDefault()}); // keep the box focused while clicking or scrolling the list
+root.addEventListener('click',e=>{
+  const o=e.target.closest?.('.card-target [data-tg-pick]');if(o){e.stopImmediatePropagation();TG_pick(o.dataset.tgPick);return}
+  if(e.target.matches?.('.card-target [data-tg-find]')&&TG_box().l.hidden){e.target.select();TG_openList('')}
+},true);
+root.addEventListener('keydown',e=>{
+  if(!e.target.matches?.('.card-target [data-tg-find]'))return;const{i,l}=TG_box(),at=()=>[...l.querySelectorAll('[data-tg-pick]')].findIndex(x=>x.classList.contains('at'));
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(l.hidden)TG_openList('');else TG_mark(at()+(e.key==='ArrowDown'?1:-1))}
+  else if(e.key==='Enter'){e.preventDefault();const o=l.querySelector('.at');if(!l.hidden&&o)TG_pick(o.dataset.tgPick)}
+  else if(e.key==='Escape'&&!l.hidden){e.stopPropagation();TG_closeList()}
+});
 function TG_html(){
-  const opts=[...BY.values()].filter(c=>{const b=TG_base(c);return b&&!b.isSecret}).sort((a,b)=>b.rarityValue-a.rarityValue)
-    .map(c=>{const l=TG_lock(TG_base(c)),rift=TG_rift(c)||TG_rift(TG_base(c));return`<option value="${TG_esc(c.name)}"${c.name===S.card?' selected':''}>${TG_esc(c.name)} (1 in ${typeof compact==='function'?compact(c.rarityValue):c.rarityValue}${rift?', Holiday Rift':l?', '+TG_esc(TG_W[l]?.[2]||l):''})</option>`}).join('');
   const inp=(k,label)=>`<label><span>${label}</span><input data-tg="${k}" inputmode="decimal" value="${TG_esc(S[k])}" placeholder="0"></label>`;
+  const riftCards=[...BY.values()].filter(c=>!c.isSecret&&TG_rift(c)).sort((a,b)=>b.rarityValue-a.rarityValue).map(c=>c.name);
   const so=S.statsOpen==null?!TG_num('luck'):S.statsOpen;
   return`<details class="card-target"${S.open?' open':''}><summary><span>CARD TARGET</span><small>Which team and mode gets you a specific card fastest</small></summary>
-<div class="tg-row"><label class="tg-wide"><span>Weather</span><select data-tg="weather">${Object.entries(TG_W).map(([k,[m,b,n]])=>`<option value="${k}"${k===S.weather?' selected':''}>${n}${m!==1||b?` (×${m} +${b})`:''}</option>`).join('')}</select></label>
-<label class="tg-wide"><span>Target card</span><select data-tg="card"><option value="">Pick a card…</option>${opts}</select></label></div>
-<div class="tg-row tg-rift"><label class="tg-check" title="${TG_esc([...BY.values()].filter(c=>!c.isSecret&&TG_rift(c)).map(c=>c.name).join(', '))}"><input type="checkbox" data-tg="rift"${S.rift?' checked':''}> Holiday Rift (adds the event and Halloween cards, works with any weather)</label></div>
-<div class="tg-row tg-borders"><span>Borders</span>${TG_BORDERS.map(([k,l,n])=>`<button type="button" data-tg-border="${k}" class="${S.borders.includes(k)?'on':''}" title="${n}">${l}</button>`).join('')}<label class="tg-check"><input type="checkbox" data-tg="exact"${S.exact?' checked':''}> exactly these (no extra borders)</label></div>
-<div class="tg-row tg-setluck"><label class="tg-check"><input type="checkbox" data-tg="useSet"${S.useSet?' checked':''}> Use set luck</label><input data-tg="setLuck" inputmode="decimal" placeholder="e.g. 150" value="${TG_esc(S.setLuck)}" aria-label="Set luck"><button type="button" data-tg-bestset title="Find the set luck that gives this card the biggest share of each drop">Best for this card</button><span class="tg-setmsg">${TG_setMsg()}</span></div>
+<div class="tg-controls">
+<div class="tg-field tg-f-card"><span id="tg-find-l">Target card</span><div class="tg-find"><input type="text" data-tg-find role="combobox" aria-labelledby="tg-find-l" aria-expanded="false" aria-controls="tg-find-list" autocomplete="off" spellcheck="false" placeholder="Search for a card…" value="${TG_esc(TG_label(S.card))}"><div class="tg-list" id="tg-find-list" role="listbox" hidden></div></div></div>
+<label class="tg-field tg-f-weather"><span>Weather</span><select data-tg="weather">${Object.entries(TG_W).map(([k,[m,b,n]])=>`<option value="${k}"${k===S.weather?' selected':''}>${n}${m!==1||b?` (×${m} +${b})`:''}</option>`).join('')}</select></label>
+<label class="tg-field tg-f-rift" title="Works with any weather. Adds: ${TG_esc(riftCards.join(', '))}"><span>Holiday Rift</span><i class="tg-inline"><input type="checkbox" class="tg-switch" data-tg="rift"${S.rift?' checked':''}><em>adds ${riftCards.length} cards</em></i></label>
+<div class="tg-field tg-f-borders"><span>Borders</span><div class="tg-inline">${TG_BORDERS.map(([k,l,n])=>`<button type="button" data-tg-border="${k}" class="${S.borders.includes(k)?'on':''}" title="${n}">${l}</button>`).join('')}<label class="tg-check" title="Only count cards with exactly these borders and no extra ones"><input type="checkbox" data-tg="exact"${S.exact?' checked':''}> Exactly these</label></div></div>
+<div class="tg-field tg-f-luck"><span>Set luck</span><div class="tg-inline"><input type="checkbox" class="tg-switch" data-tg="useSet"${S.useSet?' checked':''} aria-label="Use set luck" title="Use set luck"><input data-tg="setLuck" inputmode="decimal" placeholder="e.g. 150" value="${TG_esc(S.setLuck)}" aria-label="Set luck"><button type="button" data-tg-bestset title="Find the set luck that gives this card the biggest share of each drop">Best for this card</button></div></div>
+</div>
+<p class="tg-setmsg">${TG_setMsg()}</p>
 <div class="tg-out">${TG_results()}</div>
 <details class="tg-stats"${so?' open':''}><summary>Your stats <small>${TG_statsLine()}</small></summary>
 <div class="tg-grid">${inp('luck','Luck')}${inp('shiny','Shiny Luck')}${inp('awk','Awakened Luck')}${inp('fab','Fabled Luck')}${inp('corr','Corrupted Luck')}${inp('void','Void Luck')}</div>
 <p class="tg-note">Your stats without global luck. Weather adds its flat bonus then multiplies Luck. Fabled Infinite: 1.5× cards and floor bonuses, 1.25× reward luck, 2× Fabled Luck. Assumes all badges and Fabled unlocks.</p></details></details>`;
 }
-const TG_statsLine=()=>TG_num('luck')?`Luck ${TG_fmt(TG_num('luck'))}`:'not set: enter your Luck';
+const TG_statsLine=()=>TG_num('luck')?[['luck','Luck'],['shiny','Shiny'],['awk','Awakened'],['fab','Fabled'],['corr','Corrupted'],['void','Void']].filter(([k])=>TG_num(k)>0).map(([k,n])=>`${n} ${TG_fmt(TG_num(k))}`).join(', '):'not set: enter your Luck';
 // #83 live readout beside the set luck box: the target's share of each drop at that luck, and the best set luck to compare.
 const TG_pct=v=>(v*100).toFixed(v<0.01?3:1)+'%';
 function TG_setMsg(){
-  const L=TG_num('setLuck');if(!(L>0)||!S.card)return'';const P=TG_pool();if(P.err)return TG_esc(P.err);
+  const L=TG_num('setLuck');if(!(L>0)||!S.card)return'';const P=TG_pool();if(P.err)return''; // the results area already says why
   const v=TG_shareAt(P,L),b=TG_bestSet(P),name=TG_esc(P.base.name);
   return b.L===Math.round(L)?`${name}: <b>${TG_pct(v)}</b> of drops (this is the best set luck)`:`${name}: <b>${TG_pct(v)}</b> of drops. Best is ${b.L.toLocaleString('en-US')} (<b>${TG_pct(b.share)}</b>)`;
 }
@@ -136,23 +181,49 @@ root.addEventListener('click',e=>{
   const k=b.dataset.tgBorder;S.borders=S.borders.includes(k)?S.borders.filter(x=>x!==k):[...S.borders,k];b.classList.toggle('on');TG_save();TG_refresh();
 },true);
 const st=document.createElement('style');
-st.textContent=`.card-target{margin-top:14px;border:1px solid var(--line-soft,color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%)));background:var(--surface-2,color-mix(in oklab,#0d131a,color-mix(in oklab,var(--n5) 2%,var(--n0)) var(--th,0%)));border-radius:12px;padding:12px}
+st.textContent=`
+.results-panel>.card-target,.results-panel>.compare-teams{margin:0 12px 12px}
+.results-panel>.compare-teams{border-color:var(--line-card,var(--line));background:var(--surface-1,var(--surface-2));border-radius:13px;padding:16px 18px}
+.results-panel>.compare-teams .ct-head span{color:var(--text);font-size:11px;font-weight:800;letter-spacing:.08em}
+.results-panel>.compare-teams th{padding:8px 10px;border:0;color:var(--muted);font-size:12px;font-weight:400}.results-panel>.compare-teams td{padding:10px;border:0;border-top:1px solid var(--line-soft,var(--line));font-size:14px}.results-panel>.compare-teams td:not(.ct-best){color:var(--text)}.results-panel>.compare-teams td small{color:var(--muted);font-size:11.5px}
+.results-panel>.compare-teams :is(th,td):first-child{padding-left:0}.results-panel>.compare-teams :is(th,td):last-child{padding-right:0}
+.card-target{border:1px solid var(--line-card,var(--line));background:var(--surface-1,var(--surface-2));border-radius:13px;padding:16px 18px}
 .card-target summary{cursor:pointer;list-style:none}.card-target summary::-webkit-details-marker{display:none}
-.card-target summary span{display:block;color:color-mix(in oklab,#a8c8ce,color-mix(in oklab,var(--n10) 47%,var(--n5)) var(--th,0%));font-size:10px;font-weight:850;letter-spacing:.1em}.card-target summary span::before{content:'▸ ';color:color-mix(in oklab,#7f93a8,color-mix(in oklab,var(--n10) 3%,var(--n5)) var(--th,0%))}.card-target[open] summary span::before{content:'▾ '}
-.card-target summary small{color:color-mix(in oklab,#7f8fa0,color-mix(in oklab,var(--n5) 100%,var(--n0)) var(--th,0%));font-size:11px}
-.tg-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:10px}
-.card-target label span{display:block;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:10px;font-weight:700;margin-bottom:3px}
-.card-target input:not([type=checkbox]),.card-target select{width:100%;box-sizing:border-box;background:var(--surface-3,color-mix(in oklab,#171e27,color-mix(in oklab,var(--n5) 12%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));border:1px solid var(--line-soft,color-mix(in oklab,#2b3949,color-mix(in oklab,var(--n5) 35%,var(--n0)) var(--th,0%)));border-radius:7px;padding:7px 8px;font-size:12px}
-.tg-row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:flex-end}.tg-wide{flex:1;min-width:200px}
-.tg-borders{align-items:center}.tg-setluck{align-items:center}.tg-setluck .tg-check,.tg-rift .tg-check{margin-left:0}.card-target .tg-setluck input[data-tg="setLuck"]{width:120px}.tg-setluck button{border:1px solid var(--line);background:var(--surface-3);color:var(--text);border-radius:7px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer}.tg-setluck button:hover{border-color:var(--accent);color:var(--accent)}.tg-setmsg{color:var(--text);font-size:13px}.tg-setmsg b{color:var(--accent);font-weight:800}.tg-borders>span{color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:10px;font-weight:700;margin-right:2px}
-.tg-borders button{min-width:30px;border:1px solid var(--line-soft,color-mix(in oklab,#2b3949,color-mix(in oklab,var(--n5) 35%,var(--n0)) var(--th,0%)));background:var(--surface-3,color-mix(in oklab,#171e27,color-mix(in oklab,var(--n5) 12%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#8b99aa,color-mix(in oklab,var(--n10) 10%,var(--n5)) var(--th,0%));border-radius:7px;padding:5px 8px;font-size:11px;font-weight:800;cursor:pointer}
-.tg-borders button.on{border-color:color-mix(in oklab,#d4a017,var(--ink) var(--dk,0%));color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%));background:color-mix(in oklab,#3b2c06,var(--bg) var(--lt,0%))}.tg-check{display:flex;align-items:center;gap:5px;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:11px;margin-left:6px}
-.tg-out{margin-top:12px}.card-target table{width:100%;border-collapse:collapse;font-size:13.5px}
-.card-target th{color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-weight:700;text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid var(--line-soft,color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%)))}
-.card-target th:first-child,.card-target td:first-child{text-align:left}.card-target td{color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid rgba(var(--hi-rgb,255,255,255),.05)}
-.card-target td small{display:block;color:color-mix(in oklab,#7f8fa0,color-mix(in oklab,var(--n5) 100%,var(--n0)) var(--th,0%));font-size:10px}.card-target td.tg-best{color:color-mix(in oklab,#7ee2a8,color-mix(in oklab,var(--accent-pale) 7%,var(--accent)) var(--th,0%));font-weight:800}
-.tg-stats{margin-top:12px;border-top:1px solid var(--line-soft,color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%)));padding-top:8px}.tg-stats>summary{cursor:pointer;color:color-mix(in oklab,#a8c8ce,color-mix(in oklab,var(--n10) 47%,var(--n5)) var(--th,0%));font-size:11px;font-weight:800}.tg-stats>summary::before{content:'▸ ';color:color-mix(in oklab,#7f93a8,color-mix(in oklab,var(--n10) 3%,var(--n5)) var(--th,0%))}.tg-stats[open]>summary::before{content:'▾ '}.tg-stats>summary small{color:color-mix(in oklab,#7f8fa0,color-mix(in oklab,var(--n5) 100%,var(--n0)) var(--th,0%));font-weight:600;margin-left:6px}.card-target td.tg-fab{color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%))}
-.tg-note{margin:8px 0 0;color:color-mix(in oklab,#7f8fa0,color-mix(in oklab,var(--n5) 100%,var(--n0)) var(--th,0%));font-size:11px;line-height:1.4}
-@media(max-width:760px){.tg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card-target input:not([type=checkbox]),.card-target select{font-size:16px}}`;
+.card-target>summary{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.card-target>summary span{color:var(--text);font-size:11px;font-weight:800;letter-spacing:.08em}.card-target summary small{color:var(--muted);font-size:12px;font-weight:400}
+.card-target>summary span::before,.tg-stats>summary::before{content:'▸';display:inline-block;width:14px;color:var(--muted)}.card-target[open]>summary span::before,.tg-stats[open]>summary::before{content:'▾'}
+.tg-controls{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px 16px;margin-top:16px}
+.tg-f-card{grid-column:span 5}.tg-f-weather{grid-column:span 4}.tg-f-rift{grid-column:span 3}.tg-f-borders{grid-column:span 5}.tg-f-luck{grid-column:span 7}
+.tg-field{display:block;min-width:0}.tg-field>span,.tg-grid label>span{display:block;margin-bottom:6px;color:var(--muted);font-size:12px}
+.tg-find{position:relative}.card-target .tg-find input{padding-right:30px;text-overflow:ellipsis}.tg-find::after{content:'';position:absolute;right:13px;top:14px;width:6px;height:6px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+.tg-list{position:absolute;z-index:30;top:calc(100% + 4px);left:0;right:0;max-height:288px;overflow:auto;overscroll-behavior:contain;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 12px 28px rgba(0,0,0,.35);scrollbar-width:thin;scrollbar-color:var(--accent) transparent}
+.tg-list[hidden]{display:none}.tg-list p{margin:0;padding:10px;color:var(--muted);font-size:13px}
+.tg-list [role=option]{display:flex;align-items:baseline;gap:8px;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:13px}.tg-list [role=option]:hover{background:var(--surface-3)}.tg-list .at,.tg-list .at:hover{background:var(--accent-soft)}
+.tg-list b{color:var(--text);font-weight:600}.tg-list [aria-selected=true] b{color:var(--accent)}.tg-list small{color:var(--muted);font-size:11.5px}.tg-list em{margin-left:auto;color:var(--muted);font-style:normal;font-size:12px;white-space:nowrap}
+.tg-inline{display:flex;align-items:center;gap:6px;min-height:38px;flex-wrap:wrap;font-style:normal}.tg-inline em{color:var(--muted);font-style:normal;font-size:12px}
+.card-target input:not([type=checkbox]),.card-target select{width:100%;height:38px;box-sizing:border-box;background:var(--surface-3);color:var(--text);border:1px solid var(--line-soft,var(--line));border-radius:8px;padding:0 10px;font-size:13px}
+.card-target .tg-inline input[data-tg="setLuck"]{width:130px;margin-left:4px}
+.card-target :is(input,select,button):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tg-inline button{height:34px;min-width:34px;border:1px solid var(--line-soft,var(--line));background:none;color:var(--muted);border-radius:8px;padding:0 9px;font-size:12px;font-weight:700;cursor:pointer}.tg-inline button:hover{border-color:var(--accent);color:var(--text)}
+.tg-inline button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}.tg-inline button[data-tg-bestset]{height:38px;padding:0 13px;color:var(--text)}
+.tg-check{display:inline-flex;align-items:center;gap:6px;margin-left:6px;color:var(--muted);font-size:12px;cursor:pointer}.tg-check input{margin:0;accent-color:var(--accent)}
+.card-target .tg-switch{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:36px;height:20px;margin:0;border:1px solid var(--line);border-radius:999px;background:var(--surface-3);cursor:pointer;transition:background .15s,border-color .15s}
+.card-target .tg-switch::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .15s,background .15s}
+.card-target .tg-switch:checked{border-color:var(--accent);background:var(--accent-soft)}.card-target .tg-switch:checked::after{transform:translateX(16px);background:var(--accent)}
+.tg-setmsg{margin:14px 0 0;color:var(--text);font-size:13px}.tg-setmsg:empty{display:none}.tg-setmsg b{color:var(--accent);font-weight:800}
+.tg-out{margin-top:12px}.card-target table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.card-target th{padding:8px 10px;color:var(--muted);font-size:12px;font-weight:400;text-align:right;white-space:nowrap}
+.card-target td{padding:10px;border-top:1px solid var(--line-soft,var(--line));color:var(--text);text-align:right;white-space:nowrap}
+.card-target :is(th,td):first-child{padding-left:0;text-align:left}.card-target :is(th,td):last-child{padding-right:0}.card-target td:last-child{font-size:16px;font-weight:700}
+.card-target td small{display:block;margin-top:2px;color:var(--muted);font-size:11.5px}.card-target td.tg-best{color:color-mix(in oklab,#7ee2a8,color-mix(in oklab,var(--accent-pale) 7%,var(--accent)) var(--th,0%));font-weight:800}
+.card-target td.tg-fab{color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%))}
+.tg-need{margin:0 0 4px;padding:9px 12px;border-radius:8px;background:var(--accent-soft);color:var(--text);font-size:13px}
+.tg-note{margin:8px 0 0;color:var(--muted);font-size:12px;line-height:1.5}
+.tg-stats{margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft,var(--line))}.tg-stats>summary{color:var(--text);font-size:13px;font-weight:600}.tg-stats>summary small{margin-left:6px}
+.tg-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:12px}
+[data-density="compact"] .results-panel>:is(.card-target,.compare-teams){margin:0 8px 8px;padding:11px 12px}[data-density="compact"] .results-panel>:is(.card-target,.compare-teams) td{padding:6px 8px}[data-density="compact"] .results-panel>:is(.card-target,.compare-teams) :is(th,td):first-child{padding-left:0}[data-density="compact"] .results-panel>:is(.card-target,.compare-teams) :is(th,td):last-child{padding-right:0}[data-density="compact"] .tg-controls{gap:9px 12px;margin-top:10px}
+@media(max-width:900px){.tg-f-card,.tg-f-weather,.tg-f-borders,.tg-f-luck{grid-column:span 6}.tg-f-rift{grid-column:1/-1}.tg-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.results-panel>.card-target,.results-panel>.compare-teams{margin:0 8px 8px}.results-panel>:is(.card-target,.compare-teams){padding:14px 12px}.tg-controls>*{grid-column:1/-1}.tg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card-target input:not([type=checkbox]),.card-target select{font-size:16px}.card-target :is(th,td){padding-left:4px;padding-right:4px}.card-target td{font-size:13px}.card-target td:last-child{font-size:14px}.card-target td:first-child{white-space:normal}}
+`;
 document.head.appendChild(st);
 })();

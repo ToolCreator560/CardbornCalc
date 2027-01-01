@@ -287,11 +287,8 @@ if(PATCH.newInfiniteRewards&&typeof REWARDS_bonuses==='function'){
   REWARDS_resultHtml=function(r){
     let h=NR_baseHtml(r);if(!h)return h;
     const b=REWARDS_bonuses(Math.max(0,Math.floor(Number(r.med)||0)));
-    return h.replace(/<\/div><\/section>$/,`<div><span>Void Luck</span><b>+${REWARDS_fmt(b.void)}</b><small>Infinite bonus</small></div></div></section>`);
+    return h.replace(/<\/div><\/section>$/,`<div><span>Void Luck</span><b>+${REWARDS_fmt(b.void)}</b></div></div></section>`);
   };
-  const NR_style=document.createElement('style');
-  NR_style.textContent='.reward-simple-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}@media(max-width:760px){.reward-simple-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}';
-  document.head.appendChild(NR_style);
 }
 
 // 27) fabledInfinite: Fabled Infinite enemy stats, switched on by opening the calc with ?mode=fabled (toggle button bottom-left).
@@ -381,15 +378,16 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!==
 if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof Element!=='undefined'&&typeof result==='function'&&!window.__skinGroup){
   window.__skinGroup=true;
   const SG_base=n=>{const m=/^(.+?)\s*\([^()]*\)$/.exec(n);return m&&BY.has(m[1])?m[1]:n};
+  const SG_thumb=n=>{let src='';try{const c=BY.get(n);src=c?img(c):''}catch(_){}return`<span class="re-pic" aria-hidden="true">${esc(n[0]||'?')}${src?`<img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()">`:''}</span>`}; // small card picture; the first letter shows if there is none
   const SG_orig=result;
   result=function(t,i){
     const html=SG_orig.apply(this,arguments),r=t&&t.result;
     if(!r||!r.runs||!html.includes('class="ending-enemies"'))return html;
     const groups={};
     const useK=r.runs.some(x=>x&&x.killer);for(const run of r.runs)for(const n of (useK?(run.killer?[run.killer]:[]):(run.last||[]))){const b=SG_base(n),g=groups[b]||(groups[b]={n:0,parts:{}});g.n++;g.parts[n]=(g.parts[n]||0)+1}
-    const common=Object.entries(groups).sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0])).slice(0,6);
-    const chips=common.map(([b,g])=>{const p=Object.keys(g.parts);const tip=p.length>1||p[0]!==b?' title="'+esc(Object.entries(g.parts).map(([k,v])=>k+' ×'+v).join(', '))+'"':'';return`<i${tip}>${esc(b)}${p.length>1||p[0]!==b?' <small>+skins</small>':''} <b>×${g.n}</b></i>`}).join('');
-    return html.replace(/<div class="ending-enemies">[\s\S]*?<\/div><\/div>/,`<div class="ending-enemies"><span${useK?' title="The enemy that killed your strongest card in each losing run"':''}>${useK?'Most common run enders':'Most common losing-floor enemies'}</span><div class="enemy-chips">${chips}</div></div>`);
+    const common=Object.entries(groups).sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0])).slice(0,5); // 5 rows, same as the bonuses list beside it
+    const chips=common.map(([b,g])=>{const p=Object.keys(g.parts);const tip=p.length>1||p[0]!==b?' title="'+esc(Object.entries(g.parts).map(([k,v])=>k+' ×'+v).join(', '))+'"':'';return`<i${tip}>${SG_thumb(b)}${esc(b)}${p.length>1||p[0]!==b?' <small>+skins</small>':''} <b>×${g.n}</b></i>`}).join('');
+    return html.replace(/<div class="ending-enemies">[\s\S]*?<\/div><\/div>/,`<div class="ending-enemies"><span${useK?' title="The enemy that killed your strongest card in each losing run"':''}>${useK?'Run enders':'Lost against'}${Object.keys(groups).length>5?' (top 5)':''}</span><div class="enemy-chips">${chips}</div></div>`);
   };
 }
 
@@ -644,7 +642,7 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
     });
     // Result cards: show the ban list each result was simulated with.
     const cards=[...root.querySelectorAll('.result-card')],withRes=state.teams.map((t,i)=>t.result?i:-1).filter(i=>i>=0);
-    cards.forEach((c,k)=>{c.querySelector('.tb-used')?.remove();const u=TB_used[withRes[k]];if(u)c.querySelector('.result-head')?.insertAdjacentHTML('beforeend',`<small class="tb-used" title="${esc(u.bans.join(', '))}">Bans: ${u.label} (${u.bans.length})</small>`)});
+    cards.forEach((c,k)=>{c.querySelector('.tb-used')?.remove();const u=TB_used[withRes[k]];if(u)c.querySelector('.rc-sub')?.insertAdjacentHTML('beforeend',`<span class="tb-used" title="${esc(u.bans.join(', '))}">, bans: ${u.label} (${u.bans.length})</span>`)});
   }
   const TB_style=document.createElement('style');
   TB_style.textContent=`.tb-wrap{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));margin-right:6px}.tb-wrap select{background:var(--surface-3,color-mix(in oklab,#111821,color-mix(in oklab,var(--n5) 7%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));border:1px solid var(--line-soft,color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%)));border-radius:7px;padding:3px 6px;font-size:11px}
@@ -654,6 +652,12 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
 
 // 38) updateLog: an "Update log" button in the top-right of the header opens the list of calc updates (newest first).
 PATCH.updateLog=[
+  {v:'0.7.4',items:[
+    "Cleaner results: median floor, run time and cards earned up top, with bonuses and run enders as lists below",
+    "Run enders now show a small picture of each card",
+    "Card target: search for a card by name or weather instead of scrolling the whole list",
+    "Card table layout: Expand button to show more cards at once"
+  ]},
   {v:'0.7.3',items:[
     "Polar Night: Rimeglass Herald, Hoarfrost Colossus, Boreal Wyrm and The Pale Regent added with their normal and Fabled abilities, as team cards and as Infinite Tower enemies",
     "Card target: Polar Night weather added",

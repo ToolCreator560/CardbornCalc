@@ -47,15 +47,18 @@ function REWARDS_resultHtml(r){
   if(!r)return'';
   const floor=Math.max(0,Math.floor(Number(r.med)||0));
   const cards=REWARDS_totalCards(floor),perFloor=floor?REWARDS_cardsOnFloor(floor):0,b=REWARDS_bonuses(floor);
-  const stat=(label,value,small)=>`<div><span>${label}</span><b>${value}</b>${small?`<small>${small}</small>`:''}</div>`;
-  return`<section class="reward-result"><div class="reward-result-head"><div><span>INFINITE REWARDS</span><b>Median floor F${floor}</b></div></div><div class="reward-simple-grid">${stat('Cards generated',REWARDS_fmt(cards),`total through F${floor}, ${perFloor}/floor at F${floor}`)}${stat('Luck',`+${REWARDS_fmt(b.luck)}`,'Infinite bonus')}${stat('Shiny Luck',`+${REWARDS_fmt(b.shiny)}`,'Infinite bonus')}${stat('Awakened Luck',`+${REWARDS_fmt(b.awakened)}`,'Infinite bonus')}${stat('Corrupted Luck',`+${REWARDS_fmt(b.corrupted)}`,'Infinite bonus')}</div></section>`;
+  const stat=(label,value)=>`<div><span>${label}</span><b>${value}</b></div>`;
+  // The Cards tile is moved up next to the median floor by REWARDS_decorate; the bonuses become the list beside the run enders.
+  return`<section class="reward-result"><div class="rw-cards"><span>Cards earned</span><b>${REWARDS_fmt(cards)}</b><small>up to ${perFloor} per floor</small></div><span class="rw-label">Bonuses earned</span><div class="rw-grid">${stat('Luck',`+${REWARDS_fmt(b.luck)}`)}${stat('Shiny Luck',`+${REWARDS_fmt(b.shiny)}`)}${stat('Awakened Luck',`+${REWARDS_fmt(b.awakened)}`)}${stat('Corrupted Luck',`+${REWARDS_fmt(b.corrupted)}`)}</div></section>`;
 }
 function REWARDS_decorate(){
   root.querySelectorAll('.reward-settings-box').forEach(x=>x.remove());
   const cards=[...root.querySelectorAll('.result-card')],teams=state.teams.filter(t=>t.result);
   cards.forEach((card,i)=>{
-    card.querySelector('.reward-result')?.remove();
-    const r=teams[i]?.result;if(r)card.insertAdjacentHTML('beforeend',REWARDS_resultHtml(r));
+    card.querySelectorAll('.reward-result,.rw-cards').forEach(x=>x.remove());
+    const r=teams[i]?.result,stats=card.querySelector('.rc-stats');if(!r||!stats)return;
+    stats.insertAdjacentHTML('afterend',REWARDS_resultHtml(r));
+    const tile=card.querySelector('.reward-result .rw-cards');if(tile)stats.appendChild(tile);
   });
 }
 
@@ -64,9 +67,27 @@ render=function(){REWARDS_baseRender();REWARDS_decorate()};
 
 const REWARDS_style=document.createElement('style');
 REWARDS_style.textContent=`
-.reward-result{margin-top:12px;padding-top:12px;border-top:1px solid var(--line-inner,rgba(var(--hi-rgb,255,255,255),.08))}
-.reward-result-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.reward-result-head>div>span{display:block;color:color-mix(in oklab,#a8c8ce,color-mix(in oklab,var(--n10) 47%,var(--n5)) var(--th,0%));font-size:9px;font-weight:850;letter-spacing:.1em}.reward-result-head>div>b{display:block;color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));font-size:10px;margin-top:3px}
-.reward-simple-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:9px}.reward-simple-grid>div{min-width:0;border:1px solid var(--line-soft,color-mix(in oklab,#283544,color-mix(in oklab,var(--n5) 32%,var(--n0)) var(--th,0%)));background:var(--surface-3,color-mix(in oklab,#111821,color-mix(in oklab,var(--n5) 7%,var(--n0)) var(--th,0%)));border-radius:9px;padding:8px}.reward-simple-grid span{display:block;color:color-mix(in oklab,#718091,color-mix(in oklab,var(--n5) 89%,var(--n0)) var(--th,0%));font-size:7px;text-transform:uppercase;letter-spacing:.05em}.reward-simple-grid b{display:block;color:color-mix(in oklab,#dce7ef,color-mix(in oklab,var(--n10) 78%,var(--n5)) var(--th,0%));font-size:14px;line-height:1.15;margin-top:3px}.reward-simple-grid small{display:block;color:color-mix(in oklab,#657586,color-mix(in oklab,var(--n5) 81%,var(--n0)) var(--th,0%));font-size:7px;line-height:1.35;margin-top:3px}
-@media(max-width:760px){.reward-simple-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.reward-simple-grid>div:first-child{grid-column:1/-1}}
+.results-panel .result-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start;padding:18px;container-type:inline-size}
+.result-card>*{grid-column:1/-1;min-width:0}.result-card>.mc-badge{justify-self:start;margin:0}
+.result-card .result-head{margin-bottom:6px}.result-card .result-head h4{font-size:16px;margin:0;color:var(--text)}
+.result-card .rc-sub{display:block;margin-top:4px;color:var(--muted);font-size:12px;line-height:1.4}.result-card .rc-sub .tb-used{display:inline;color:inherit;font-size:inherit;margin:0}
+.rc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.rc-stats>div,.result-card .reward-result,.results-panel .ending-enemies,.rc-row{min-width:0;margin:0;padding:12px 14px;border:0;border-radius:10px;background:var(--surface-3)}
+.rc-stats span,.rw-label,.rc-row>span,.results-panel .ending-enemies>span{display:block;margin:0;color:var(--muted);font-size:12px;font-weight:400;letter-spacing:0;text-transform:none}
+.rc-stats b{display:block;margin-top:5px;color:var(--text);font-size:24px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}.rc-stats .rc-main b{color:var(--accent)}
+.rc-stats small{display:block;margin-top:5px;color:var(--muted);font-size:12px}
+.result-card .reward-result{grid-column:1}.results-panel .ending-enemies{grid-column:2}
+.rw-grid,.results-panel .enemy-chips{display:block;margin-top:6px}
+.rw-grid>div,.results-panel .enemy-chips i{display:flex;align-items:center;gap:6px;box-sizing:border-box;min-height:38px;margin:0;padding:4px 0;border:0;border-radius:0;background:none;color:var(--text);font-size:13px;line-height:1.35}
+.rw-grid>div+div,.results-panel .enemy-chips i+i{border-top:1px solid var(--line-soft,var(--line))}.results-panel .re-pic{position:relative;flex:none;display:grid;place-items:center;width:28px;height:28px;margin-right:4px;border-radius:6px;overflow:hidden;background:var(--surface-1);color:var(--muted);font-size:12px;font-weight:700}.re-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.rw-grid b,.results-panel .enemy-chips b{margin-left:auto;padding-left:10px;color:var(--text);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.results-panel .enemy-chips small{color:var(--muted);font-size:11px;white-space:nowrap}
+.rc-row>span small{margin-left:8px;font-size:11px;opacity:.85}
+.results-panel .floor-strip{margin:8px 0 0;gap:4px;max-height:96px}
+.results-panel .floor-strip span{border-color:transparent;background:var(--surface-1);border-radius:6px;padding:4px 7px;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums}
+.results-panel .floor-strip span:hover,.results-panel .floor-strip span:focus-visible{border-color:var(--accent);background:var(--accent-soft)}
+@container (max-width:460px){.rc-stats{grid-template-columns:1fr 1fr}.rc-stats .rc-main{grid-column:1/-1}.rc-stats b{font-size:20px}.rc-stats .rc-main b{font-size:26px}.result-card .reward-result,.results-panel .ending-enemies{grid-column:1/-1}}
+@media(max-width:760px){.results-panel .floor-strip{max-height:134px}}
+[data-density="compact"] .results-panel .result-card{padding:12px;gap:6px}[data-density="compact"] .rc-stats{gap:6px}[data-density="compact"] .rc-stats>div,[data-density="compact"] .result-card .reward-result,[data-density="compact"] .results-panel .ending-enemies,[data-density="compact"] .rc-row{padding:8px 11px}[data-density="compact"] .rw-grid>div,[data-density="compact"] .results-panel .enemy-chips i{min-height:32px;padding:2px 0}
 `;
 document.head.appendChild(REWARDS_style);

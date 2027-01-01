@@ -14,7 +14,8 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof result==='
     const html=LL_orig.apply(this,arguments),r=t&&t.result;
     if(!r||!Array.isArray(r.runs)||!r.runs.length)return html;
     const on=LL_on();
-    let block=`<div class="ll-wrap"><label class="ll-toggle"><input type="checkbox" data-ll-toggle${on?' checked':''}> Game-style loss log <small>experimental</small></label>`;
+    if(!on)return html;
+    let block='<div class="ll-wrap">';
     if(on){
       const losses=r.runs.map((x,j)=>({x,j})).filter(o=>o.x&&o.x.death<=state.cap);
       const rows=losses.map(({x,j})=>{
@@ -33,6 +34,14 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof result==='
     const end=html.lastIndexOf('</section>');
     return end>=0?html.slice(0,end)+block+html.slice(end):html+block;
   };
+  // One switch for all teams, in the results header.
+  const LL_switch=()=>{
+    const t=root.querySelector('.results-title');if(!t||t.querySelector('.ll-toggle')||!root.querySelector('.result-card'))return;
+    const h3=t.querySelector('h3');if(h3&&root.querySelectorAll('.result-card').length===1)h3.textContent='Team results';
+    const h=`<label class="ll-toggle" title="Experimental: lists each losing run like the in-game Recent Losses panel"><input type="checkbox" data-ll-toggle${LL_on()?' checked':''}> Game-style loss log</label>`;
+    const btn=t.querySelector('button');if(btn)btn.insertAdjacentHTML('beforebegin',h);else t.insertAdjacentHTML('beforeend',h);
+  };
+  queueMicrotask(()=>{const base=render;render=function(){const out=base.apply(this,arguments);try{LL_switch()}catch(e){console.error(e)}return out};try{LL_switch()}catch(_){}});
   document.addEventListener('change',e=>{
     const el=e.target;if(!el||!el.matches||!el.matches('[data-ll-toggle]'))return;
     try{localStorage.setItem('cbt-losslog',el.checked?'1':'0')}catch(_){}
@@ -40,9 +49,9 @@ if(typeof window!=='undefined'&&typeof document!=='undefined'&&typeof result==='
   });
   const st=document.createElement('style');
   st.textContent=`
-.ll-wrap{margin-top:12px}
-.ll-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;opacity:.85;cursor:pointer}
-.ll-toggle small{opacity:.6;text-transform:uppercase;letter-spacing:.05em;font-size:10px}
+.ll-wrap{margin-top:0}
+.results-panel .results-title{align-items:center;flex-wrap:wrap;gap:8px 16px}.results-title .ll-toggle{margin-left:auto}.results-title .text-button{font-size:12px}@media(max-width:560px){.results-title>div:first-child{flex:1 0 100%}.results-title .ll-toggle{margin-left:0;margin-right:auto}}.ll-box{scrollbar-width:thin;scrollbar-color:var(--accent) transparent}
+.ll-toggle{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;cursor:pointer}.ll-toggle input{accent-color:var(--accent);margin:0}
 .ll-box{margin-top:8px;width:100%;max-width:340px;box-sizing:border-box;background:color-mix(in oklab,#1f2126,color-mix(in oklab,var(--n5) 16%,var(--n0)) var(--th,0%));border:1px solid color-mix(in oklab,#2c2f36,color-mix(in oklab,var(--n5) 28%,var(--n0)) var(--th,0%));border-radius:10px;padding:10px;max-height:420px;overflow:auto}
 .ll-title{font-weight:800;font-size:18px;color:color-mix(in oklab,#fff,color-mix(in oklab,var(--n10) 100%,var(--n5)) var(--th,0%));margin:0 2px 8px}
 .ll-row{background:color-mix(in oklab,#2a2d33,color-mix(in oklab,var(--n5) 26%,var(--n0)) var(--th,0%));border-radius:8px;padding:7px 9px;margin-bottom:7px;cursor:pointer;transition:background .15s}

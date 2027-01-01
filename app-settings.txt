@@ -17,10 +17,10 @@ const ST_THEMES=[
 // Layout (#86): Classic, or the experimental Card table (team as big art cards, library as tiles, simulator pinned right). CSS only, in themes.css.
 const ST_OPTS={layout:[['classic','Classic'],['table','Card table (experimental)']],density:[['comfortable','Comfortable'],['compact','Compact']],text:[['normal','Normal'],['large','Large']]};
 const ST_NAMES={layout:'Layout',density:'Density',text:'Text size'};
-let S={theme:'slate',layout:'classic',density:'comfortable',text:'normal'};
+let S={theme:'slate',layout:'classic',density:'comfortable',text:'normal',lib:'small'};
 try{S={...S,...JSON.parse(localStorage.getItem(ST_KEY)||'{}')}}catch(_){}
 if(!ST_THEMES.some(t=>t[0]===S.theme))S.theme='slate';
-const ST_apply=()=>{const d=document.documentElement.dataset;d.theme=S.theme;d.layout=S.layout;d.density=S.density;d.text=S.text};
+const ST_apply=()=>{const d=document.documentElement.dataset;d.theme=S.theme;d.layout=S.layout;d.density=S.density;d.text=S.text;d.lib=S.lib==='big'?'big':'small'};
 const ST_save=()=>{try{localStorage.setItem(ST_KEY,JSON.stringify(S))}catch(_){}};
 ST_apply();
 const ST_close=()=>document.querySelector('.st-overlay')?.remove();
@@ -48,13 +48,22 @@ const ST_decorate=()=>{
   if(!w){w=document.createElement('div');w.className='st-wrap';const b=document.createElement('button');b.type='button';b.className='st-btn';b.title='Settings';b.setAttribute('aria-label','Settings');b.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';b.addEventListener('click',ST_open);w.appendChild(b);h.appendChild(w)}
   const ul=h.querySelector(':scope > .ul-btn');if(ul)w.insertBefore(ul,w.firstChild);
 };
+// #93 Card table: button beside the library search that makes the card list taller. The choice is remembered.
+const ST_libBtn=()=>{
+  const s=document.querySelector('.library .search');if(!s||s.parentElement.querySelector('.lib-expand'))return;
+  const b=document.createElement('button'),label=()=>{const big=S.lib==='big';b.textContent=big?'Collapse':'Expand';b.title=big?'Show fewer cards':'Show more cards at once';b.setAttribute('aria-expanded',big)};
+  b.type='button';b.className='lib-expand';label();
+  b.onclick=()=>{S.lib=S.lib==='big'?'small':'big';ST_save();ST_apply();label()};
+  s.insertAdjacentElement('afterend',b);
+};
 // Card table: the simulator column scrolls on its own, and every click redraws the page, so put it back where it was.
+let ST_q=state.query; // the card list keeps its place too, unless the search changed
 const ST_keepScroll=()=>{
   if(S.layout!=='table')return()=>{};
-  const get=q=>document.querySelector(q),y=get('.simulation-body')?.scrollTop||0;
-  return()=>{const b=get('.simulation-body');if(b&&y)b.scrollTop=y};
+  const get=q=>document.querySelector(q),y=get('.simulation-body')?.scrollTop||0,ly=get('.library-list')?.scrollTop||0,q0=get('.library .search')?.value;
+  return()=>{const b=get('.simulation-body');if(b&&y)b.scrollTop=y;const l=get('.library-list');if(l&&ly&&get('.library .search')?.value===q0&&state.query===ST_q)l.scrollTop=ly;ST_q=state.query};
 };
-queueMicrotask(()=>{queueMicrotask(()=>{const base=render;render=function(){const back=ST_keepScroll(),out=base.apply(this,arguments);try{ST_decorate();back()}catch(e){console.error(e)}return out};try{ST_decorate()}catch(_){}})});
+queueMicrotask(()=>{queueMicrotask(()=>{const base=render;render=function(){const back=ST_keepScroll(),out=base.apply(this,arguments);try{ST_decorate();ST_libBtn();back()}catch(e){console.error(e)}return out};try{ST_decorate();ST_libBtn()}catch(_){}})});
 const st=document.createElement('style');
 st.textContent=`.st-wrap{display:flex;gap:8px;align-items:stretch}
 .st-btn{background:var(--surface-3);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:0;aspect-ratio:1;min-width:30px;display:grid;place-items:center;cursor:pointer}
@@ -74,6 +83,11 @@ st.textContent=`.st-wrap{display:flex;gap:8px;align-items:stretch}
 .st-seg button{border:0;background:transparent;color:var(--muted);border-radius:7px;padding:7px 14px;font-size:12px;font-weight:700;cursor:pointer}
 .st-seg button.on{background:var(--surface-hover);color:var(--accent-pale)}
 .st-note{margin:14px 0 2px;color:var(--muted);font-size:11px}
+.lib-expand{display:none}
+[data-layout="table"] .library{grid-template-columns:auto minmax(0,1fr) auto}[data-layout="table"] .library .search{margin-right:8px}
+[data-layout="table"] .lib-expand{display:block;margin-right:12px;padding:9px 13px;border:1px solid var(--line);border-radius:10px;background:var(--surface-3);color:var(--text);font-size:12px;font-weight:700;cursor:pointer}
+[data-layout="table"] .lib-expand:hover{border-color:var(--accent);color:var(--accent)}
+[data-layout="table"][data-lib="big"] .shell .library .library-list{height:min(660px,72vh)}
 @media(max-width:760px){.st-themes{grid-template-columns:1fr 1fr}}`;
 document.head.appendChild(st);
 })();
