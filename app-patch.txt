@@ -658,7 +658,8 @@ PATCH.updateLog=[
     "Polar Night: Rimeglass Herald, Hoarfrost Colossus, Boreal Wyrm and The Pale Regent added with their normal and Fabled abilities, as team cards and as Infinite Tower enemies",
     "Card target: Polar Night weather added",
     "Infinite rewards updated to the new in-game numbers: cards per floor keep growing after floor 250, up to 550 (Fabled 825) at floor 1,000",
-    "Rip in Time cards now use the new 9x stat multiplier (was 9.2x)"
+    "Rip in Time cards now use the new 9x stat multiplier (was 9.2x)",
+    "Card target: new Holiday Rift option. It adds the event and Halloween cards to the drops alongside any weather, and best set luck takes them into account"
   ]},
   {v:'0.7.2',items:[
     "New experimental layout: Card table. Your team as big art cards, the library as tiles, and the simulator always in view. Turn it on in Settings under Layout",

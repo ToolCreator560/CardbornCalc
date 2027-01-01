@@ -7,20 +7,18 @@
 // floor bonuses add to Shiny/Awakened/Corrupted/Void. Skins: the base card becomes the skin 1 in 10,000 (every skin, confirmed by the user 2026-12-10).
 (function(){
 if(typeof window==='undefined'||typeof document==='undefined'||window.__cardTarget)return;window.__cardTarget=true;
-const TG_W={None:[1,0,'No weather'],Event:[1,0,'Event'],TravelingCaravan:[1,0,'Traveling Caravan'],GnomeRaid:[1,0,'Gnome Raid'],IronLegion:[1,2,'Iron Legion'],NewYearsFestival:[1.05,4,"New Year's Festival"],GlaringSun:[1.1,6,'Glaring Sun'],HollowHarvest:[1.1,8,'Hollow Harvest'],DragonsRoost:[1.15,10,"Dragon's Roost"],WarriorsPath:[1.2,15,"Warrior's Path"],ShadowedWorld:[1.5,20,'Shadowed World'],BlackHole:[2,32,'Black Hole'],RipInTime:[2.8,50,'Rip in Time'],PolarNight:[3.2,60,'Polar Night']};
+const TG_W={None:[1,0,'No weather'],TravelingCaravan:[1,0,'Traveling Caravan'],GnomeRaid:[1,0,'Gnome Raid'],IronLegion:[1,2,'Iron Legion'],NewYearsFestival:[1.05,4,"New Year's Festival"],GlaringSun:[1.1,6,'Glaring Sun'],DragonsRoost:[1.15,10,"Dragon's Roost"],WarriorsPath:[1.2,15,"Warrior's Path"],ShadowedWorld:[1.5,20,'Shadowed World'],BlackHole:[2,32,'Black Hole'],RipInTime:[2.8,50,'Rip in Time'],PolarNight:[3.2,60,'Polar Night']};
 const TG_FAB_LUCK=1.25,TG_SKIN=1/10000,TG_KEY='cbt-target-v1';
-const TG_lock=c=>c.weatherLock==='HalloweenEvent'?'HollowHarvest':(c.weatherLock||null);
-// #85 the Halloween event ended (2026-12-27): its cards and Hollow Harvest weather no longer drop. Set to true if it returns. Tower enemies are not affected.
-const TG_HALLOWEEN=false;
-const TG_gone=c=>!TG_HALLOWEEN&&(TG_lock(c)==='HollowHarvest'||HOLLOW_HARVEST.has(c.name));
-if(!TG_HALLOWEEN)delete TG_W.HollowHarvest;
+// #90 Holiday Rift (user, 2027-01-01): the event cards and all Halloween cards drop alongside any weather while the rift is up, so they have their own switch.
+const TG_rift=c=>c.weatherLock==='Event'||c.weatherLock==='HalloweenEvent'||HOLLOW_HARVEST.has(c.name);
+const TG_lock=c=>TG_rift(c)?null:(c.weatherLock||null);
 const TG_base=c=>c.isSecret?BY.get(String(c.name).replace(/\s*\([^()]*\)$/,'')):c;
 const TG_esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TG_BORDERS=[['shiny','S','Shiny'],['awk','A','Awakened'],['fab','F','Fabled'],['corr','C','Corrupted'],['void','V','Void']];
-let S={luck:'',shiny:'',awk:'',fab:'',corr:'',void:'',weather:'None',card:'',borders:[],exact:false,open:false,statsOpen:null,useSet:false,setLuck:''};
+let S={luck:'',shiny:'',awk:'',fab:'',corr:'',void:'',weather:'None',card:'',borders:[],exact:false,open:false,statsOpen:null,useSet:false,setLuck:'',rift:false};
 try{S={...S,...JSON.parse(localStorage.getItem(TG_KEY)||'{}')}}catch(_){}
+if(S.weather==='Event')S.rift=true;
 if(!TG_W[S.weather])S.weather='None';
-if(S.card&&BY.get(S.card)&&TG_gone(BY.get(S.card)))S.card='';
 const TG_save=()=>{try{localStorage.setItem(TG_KEY,JSON.stringify(S))}catch(_){}};
 const TG_num=k=>Math.max(0,Number(String(S[k]).replace(/,/g,''))||0);
 const TG_cur=()=>(typeof FABINF!=='undefined'&&FABINF)?'fabled':'normal';
@@ -30,8 +28,9 @@ const TG_k=m=>(m==='fabled'?1.5:1)/(TG_cur()==='fabled'?1.5:1); // current REWAR
 function TG_pool(){
   const tgt=BY.get(S.card);if(!tgt)return{err:'Pick a target card.'};
   const base=TG_base(tgt);if(!base)return{err:'Unknown card.'};
+  if(!S.rift&&(TG_rift(tgt)||TG_rift(base)))return{err:`${tgt.name} only drops in the Holiday Rift. Tick Holiday Rift above.`};
   const lock=TG_lock(base);if(lock&&lock!==S.weather)return{err:`${base.name} only drops in ${TG_W[lock]?.[2]||lock} weather.`};
-  const pool=[...BY.values()].filter(c=>!c.isSecret&&!TG_gone(c)&&(!TG_lock(c)||TG_lock(c)===S.weather)).sort((a,b)=>b.rarityValue-a.rarityValue);
+  const pool=[...BY.values()].filter(c=>!c.isSecret&&(S.rift||!TG_rift(c))&&(!TG_lock(c)||TG_lock(c)===S.weather)).sort((a,b)=>b.rarityValue-a.rarityValue);
   const idx=pool.indexOf(base);if(idx<0)return{err:'That card is not in the reward pool.'};
   return{tgt,base,pool,idx};
 }
@@ -82,13 +81,14 @@ function TG_results(){
   return`<div class="ct-scroll"><table><tr><th>Team</th><th>Mode</th><th>Per run</th><th>Per hour</th><th>Avg wait</th></tr>${body}</table></div><p class="tg-note">${TG_esc(tgt?tgt.name:'')}${bs?` (${S.exact?'exactly':'at least'} ${bs})`:' (any borders)'}. ${luckNote}${tgt&&tgt.isSecret?' Skin chance 1 in 10,000.':''} Restarts not counted.</p>`;
 }
 function TG_html(){
-  const opts=[...BY.values()].filter(c=>{const b=TG_base(c);return b&&!b.isSecret&&!TG_gone(c)}).sort((a,b)=>b.rarityValue-a.rarityValue)
-    .map(c=>{const l=TG_lock(TG_base(c));return`<option value="${TG_esc(c.name)}"${c.name===S.card?' selected':''}>${TG_esc(c.name)} (1 in ${typeof compact==='function'?compact(c.rarityValue):c.rarityValue}${l?', '+TG_esc(TG_W[l]?.[2]||l):''})</option>`}).join('');
+  const opts=[...BY.values()].filter(c=>{const b=TG_base(c);return b&&!b.isSecret}).sort((a,b)=>b.rarityValue-a.rarityValue)
+    .map(c=>{const l=TG_lock(TG_base(c)),rift=TG_rift(c)||TG_rift(TG_base(c));return`<option value="${TG_esc(c.name)}"${c.name===S.card?' selected':''}>${TG_esc(c.name)} (1 in ${typeof compact==='function'?compact(c.rarityValue):c.rarityValue}${rift?', Holiday Rift':l?', '+TG_esc(TG_W[l]?.[2]||l):''})</option>`}).join('');
   const inp=(k,label)=>`<label><span>${label}</span><input data-tg="${k}" inputmode="decimal" value="${TG_esc(S[k])}" placeholder="0"></label>`;
   const so=S.statsOpen==null?!TG_num('luck'):S.statsOpen;
   return`<details class="card-target"${S.open?' open':''}><summary><span>CARD TARGET</span><small>Which team and mode gets you a specific card fastest</small></summary>
 <div class="tg-row"><label class="tg-wide"><span>Weather</span><select data-tg="weather">${Object.entries(TG_W).map(([k,[m,b,n]])=>`<option value="${k}"${k===S.weather?' selected':''}>${n}${m!==1||b?` (×${m} +${b})`:''}</option>`).join('')}</select></label>
 <label class="tg-wide"><span>Target card</span><select data-tg="card"><option value="">Pick a card…</option>${opts}</select></label></div>
+<div class="tg-row tg-rift"><label class="tg-check" title="${TG_esc([...BY.values()].filter(c=>!c.isSecret&&TG_rift(c)).map(c=>c.name).join(', '))}"><input type="checkbox" data-tg="rift"${S.rift?' checked':''}> Holiday Rift (adds the event and Halloween cards, works with any weather)</label></div>
 <div class="tg-row tg-borders"><span>Borders</span>${TG_BORDERS.map(([k,l,n])=>`<button type="button" data-tg-border="${k}" class="${S.borders.includes(k)?'on':''}" title="${n}">${l}</button>`).join('')}<label class="tg-check"><input type="checkbox" data-tg="exact"${S.exact?' checked':''}> exactly these (no extra borders)</label></div>
 <div class="tg-row tg-setluck"><label class="tg-check"><input type="checkbox" data-tg="useSet"${S.useSet?' checked':''}> Use set luck</label><input data-tg="setLuck" inputmode="decimal" placeholder="e.g. 150" value="${TG_esc(S.setLuck)}" aria-label="Set luck"><button type="button" data-tg-bestset title="Find the set luck that gives this card the biggest share of each drop">Best for this card</button><span class="tg-setmsg">${TG_setMsg()}</span></div>
 <div class="tg-out">${TG_results()}</div>
@@ -134,7 +134,7 @@ st.textContent=`.card-target{margin-top:14px;border:1px solid var(--line-soft,co
 .card-target label span{display:block;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:10px;font-weight:700;margin-bottom:3px}
 .card-target input:not([type=checkbox]),.card-target select{width:100%;box-sizing:border-box;background:var(--surface-3,color-mix(in oklab,#171e27,color-mix(in oklab,var(--n5) 12%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#c3d0dc,color-mix(in oklab,var(--n10) 58%,var(--n5)) var(--th,0%));border:1px solid var(--line-soft,color-mix(in oklab,#2b3949,color-mix(in oklab,var(--n5) 35%,var(--n0)) var(--th,0%)));border-radius:7px;padding:7px 8px;font-size:12px}
 .tg-row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:flex-end}.tg-wide{flex:1;min-width:200px}
-.tg-borders{align-items:center}.tg-setluck{align-items:center}.tg-setluck .tg-check{margin-left:0}.card-target .tg-setluck input[data-tg="setLuck"]{width:120px}.tg-setluck button{border:1px solid var(--line);background:var(--surface-3);color:var(--text);border-radius:7px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer}.tg-setluck button:hover{border-color:var(--accent);color:var(--accent)}.tg-setmsg{color:var(--text);font-size:13px}.tg-setmsg b{color:var(--accent);font-weight:800}.tg-borders>span{color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:10px;font-weight:700;margin-right:2px}
+.tg-borders{align-items:center}.tg-setluck{align-items:center}.tg-setluck .tg-check,.tg-rift .tg-check{margin-left:0}.card-target .tg-setluck input[data-tg="setLuck"]{width:120px}.tg-setluck button{border:1px solid var(--line);background:var(--surface-3);color:var(--text);border-radius:7px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer}.tg-setluck button:hover{border-color:var(--accent);color:var(--accent)}.tg-setmsg{color:var(--text);font-size:13px}.tg-setmsg b{color:var(--accent);font-weight:800}.tg-borders>span{color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:10px;font-weight:700;margin-right:2px}
 .tg-borders button{min-width:30px;border:1px solid var(--line-soft,color-mix(in oklab,#2b3949,color-mix(in oklab,var(--n5) 35%,var(--n0)) var(--th,0%)));background:var(--surface-3,color-mix(in oklab,#171e27,color-mix(in oklab,var(--n5) 12%,var(--n0)) var(--th,0%)));color:color-mix(in oklab,#8b99aa,color-mix(in oklab,var(--n10) 10%,var(--n5)) var(--th,0%));border-radius:7px;padding:5px 8px;font-size:11px;font-weight:800;cursor:pointer}
 .tg-borders button.on{border-color:color-mix(in oklab,#d4a017,var(--ink) var(--dk,0%));color:color-mix(in oklab,#ffd35a,var(--ink) var(--dk,0%));background:color-mix(in oklab,#3b2c06,var(--bg) var(--lt,0%))}.tg-check{display:flex;align-items:center;gap:5px;color:color-mix(in oklab,#8ea0b2,color-mix(in oklab,var(--n10) 15%,var(--n5)) var(--th,0%));font-size:11px;margin-left:6px}
 .tg-out{margin-top:12px}.card-target table{width:100%;border-collapse:collapse;font-size:13.5px}
