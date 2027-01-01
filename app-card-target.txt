@@ -15,7 +15,7 @@ const TG_lock=c=>TG_rift(c)?null:(c.weatherLock||null);
 const TG_base=c=>c.isSecret?BY.get(String(c.name).replace(/\s*\([^()]*\)$/,'')):c;
 const TG_esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TG_BORDERS=[['shiny','S','Shiny'],['awk','A','Awakened'],['fab','F','Fabled'],['corr','C','Corrupted'],['void','V','Void']];
-let S={luck:'',shiny:'',awk:'',fab:'',corr:'',void:'',weather:'None',card:'',borders:[],exact:false,open:false,statsOpen:null,useSet:false,setLuck:'',rift:false};
+let S={luck:'',shiny:'',awk:'',fab:'',corr:'',void:'',weather:'None',card:'',borders:[],exact:false,open:false,statsOpen:null,useSet:false,setLuck:'',rift:false,autoSet:false};
 try{S={...S,...JSON.parse(localStorage.getItem(TG_KEY)||'{}')}}catch(_){}
 if(S.weather==='Event')S.rift=true;
 if(!TG_W[S.weather])S.weather='None';
@@ -113,13 +113,23 @@ const TG_decorate=()=>{
   anchor.insertAdjacentHTML('afterend',TG_html());
 };
 queueMicrotask(()=>{queueMicrotask(()=>{const base=render;render=function(){const out=base.apply(this,arguments);try{TG_decorate()}catch(e){console.error(e)}return out};try{TG_decorate()}catch(_){}})});
-root.addEventListener('input',e=>{const el=e.target.closest?.('.card-target [data-tg]');if(!el)return;e.stopPropagation();S[el.dataset.tg]=el.type==='checkbox'?el.checked:el.value;TG_later()},true);
-root.addEventListener('change',e=>{const el=e.target.closest?.('.card-target [data-tg]');if(!el)return;e.stopImmediatePropagation();S[el.dataset.tg]=el.type==='checkbox'?el.checked:el.value;TG_save();TG_refresh()},true);
+// #91 a set luck that is on the best value follows the rift, weather and target card; a number the user typed (and isn't the best) stays.
+function TG_set(el){
+  const k=el.dataset.tg,v=el.type==='checkbox'?el.checked:el.value;if(S[k]===v)return; // selects fire input and change
+  let follow=false;
+  if((k==='rift'||k==='weather'||k==='card')&&TG_num('setLuck')>0){follow=S.autoSet;if(!follow&&S.card){const P=TG_pool();follow=!P.err&&TG_bestSet(P).L===TG_num('setLuck')}}
+  S[k]=v;if(k==='setLuck')S.autoSet=false;
+  if(!follow)return;S.autoSet=true;
+  const P=S.card?TG_pool():{err:1};if(P.err)return; // not available with these settings: keep the number, follow again once it is
+  S.setLuck=String(TG_bestSet(P).L);const i=root.querySelector('.card-target [data-tg="setLuck"]');if(i)i.value=S.setLuck;
+}
+root.addEventListener('input',e=>{const el=e.target.closest?.('.card-target [data-tg]');if(!el)return;e.stopPropagation();TG_set(el);TG_later()},true);
+root.addEventListener('change',e=>{const el=e.target.closest?.('.card-target [data-tg]');if(!el)return;e.stopImmediatePropagation();TG_set(el);TG_save();TG_refresh()},true);
 root.addEventListener('click',e=>{
   if(e.target.closest?.('.tg-stats > summary')){setTimeout(()=>{S.statsOpen=!!root.querySelector('.card-target .tg-stats')?.open;TG_save()},0);return}
   const sm=e.target.closest?.('.card-target > summary');if(sm){setTimeout(()=>{S.open=!!root.querySelector('.card-target')?.open;TG_save()},0);return}
   if(e.target.closest?.('.card-target [data-tg-bestset]')){e.preventDefault();e.stopImmediatePropagation();const P=TG_pool(),m=root.querySelector('.card-target .tg-setmsg');
-    if(P.err){if(m)m.textContent=P.err;return}const bs=TG_bestSet(P);S.setLuck=String(bs.L);S.useSet=true;
+    if(P.err){if(m)m.textContent=P.err;return}const bs=TG_bestSet(P);S.setLuck=String(bs.L);S.useSet=true;S.autoSet=true;
     const i=root.querySelector('.card-target [data-tg="setLuck"]'),c=root.querySelector('.card-target [data-tg="useSet"]');if(i)i.value=S.setLuck;if(c)c.checked=true;
     TG_save();TG_refresh();return}
   const b=e.target.closest?.('.card-target [data-tg-border]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();
