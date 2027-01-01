@@ -657,7 +657,8 @@ PATCH.updateLog=[
   {v:'0.7.3',items:[
     "Polar Night: Rimeglass Herald, Hoarfrost Colossus, Boreal Wyrm and The Pale Regent added with their normal and Fabled abilities, as team cards and as Infinite Tower enemies",
     "Card target: Polar Night weather added",
-    "Infinite rewards updated to the new in-game numbers: cards per floor keep growing after floor 250, up to 550 (Fabled 825) at floor 1,000"
+    "Infinite rewards updated to the new in-game numbers: cards per floor keep growing after floor 250, up to 550 (Fabled 825) at floor 1,000",
+    "Rip in Time cards now use the new 9x stat multiplier (was 9.2x)"
   ]},
   {v:'0.7.2',items:[
     "New experimental layout: Card table. Your team as big art cards, the library as tiles, and the simulator always in view. Turn it on in Settings under Layout",
@@ -838,6 +839,8 @@ function FULL_luckTarget(f,team){
 //       the Regent's 25% adds up (3 fallen = +75%) and only allies fallen before its entry count.
 PATCH.polarNight=true;PATCH.guidingStarStopsAbilities=false;
 if(WEATHER&&!WEATHER.PolarNight)WEATHER.PolarNight=10;
+// #89 ripInTime9: Rip in Time card stats x9.2 -> x9 (in-game change, 2027-01-01). Set here so a cached data/meta.js can't keep the old value.
+if(WEATHER)WEATHER.RipInTime=9;
 const PN_CARDS=[
  ['Rimeglass Herald',9e6,'Guiding Star','At battle start, protect your strongest teammate. Once, save them from death at 50% HP and freeze the attacker for 1 turn. On death, grant living allies +25% damage.','At battle start, mark the strongest enemy to take 20% more damage and protect your strongest teammate. Once, save them at 50% HP and freeze the attacker for 1 turn. On death, grant living allies +25% damage.'],
  ['Hoarfrost Colossus',280e6,'Living Glacier','Start with a barrier equal to 100% of max HP. Reflect 30% of absorbed damage. When it breaks, freeze all enemies for 1 turn and permanently double your damage.','Start with a 150% max HP barrier that reflects 50% of absorbed damage. Each break freezes all enemies for 1 turn and doubles your damage. Once, refill a damaged barrier on a kill.'],
