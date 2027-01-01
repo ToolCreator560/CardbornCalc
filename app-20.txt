@@ -63,10 +63,23 @@ function REWARDS_decorate(){
 }
 
 const REWARDS_baseRender=render;
-render=function(){REWARDS_baseRender();REWARDS_decorate()};
+render=function(){REWARDS_baseRender();REWARDS_decorate();REWARDS_upgrades()};
+
+// #94 Ascension upgrades that add Infinite cards, under Battle speed. They only change the card counts, so results stay on screen.
+function REWARDS_upgrades(){
+  const field=root.querySelector('#speed')?.closest('.sim-field'),U=PATCH.cardUpgrades;if(!field||!U)return;
+  const btn=(k,name,pct,tip)=>`<button type="button" data-card-up="${k}" class="${U.on(k)?'on':''}" aria-pressed="${U.on(k)}" title="${tip}"><b>${name}</b><small>+${pct}% cards</small></button>`;
+  field.insertAdjacentHTML('afterend',`<div class="sim-field card-ups"><span>Ascension card upgrades</span><div class="run-options">${btn('delve','Deep Delve',4,'Abyss path, 3rd upgrade')}${btn('eventide','Eventide',6,'Abyss path, 5th upgrade. Needs Deep Delve, so it turns that on too')}</div></div>`);
+}
+root.addEventListener('click',e=>{
+  const b=e.target.closest?.('[data-card-up]');if(!b)return;
+  const k=b.dataset.cardUp;PATCH.cardUpgrades.toggle(k);render();root.querySelector(`[data-card-up="${k}"]`)?.focus({preventScroll:true});
+});
 
 const REWARDS_style=document.createElement('style');
 REWARDS_style.textContent=`
+.card-ups .run-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}.card-ups .run-options button{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 8px;padding:10px 12px;text-align:left}
+.card-ups button b{font-size:12px;font-weight:700}.card-ups button small{color:inherit;font-size:11px;opacity:.85}
 .results-panel .result-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start;padding:18px;container-type:inline-size}
 .result-card>*{grid-column:1/-1;min-width:0}.result-card>.mc-badge{justify-self:start;margin:0}
 .result-card .result-head{margin-bottom:6px}.result-card .result-head h4{font-size:16px;margin:0;color:var(--text)}

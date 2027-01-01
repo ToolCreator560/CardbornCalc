@@ -45,7 +45,7 @@ function TG_bestSet(P){
 // Expected target hits on each floor, as a prefix sum, for one mode.
 function TG_prefix(mode,maxFloor){
   const P=TG_pool();if(P.err)return P;const {tgt,pool,idx}=P;
-  const [wm,wb]=TG_W[S.weather]||[1,0],k=TG_k(mode),fab=mode==='fabled',skin=tgt.isSecret?TG_SKIN:1;
+  const [wm,wb]=TG_W[S.weather]||[1,0],k=TG_k(mode),perFloor=PATCH.cardsFor(mode).one,fab=mode==='fabled',skin=tgt.isSecret?TG_SKIN:1;
   const useSet=S.useSet&&TG_num('setLuck')>0,setL=TG_num('setLuck');
   const pCache=new Map(),pCard=L=>{let v=pCache.get(L);if(v!==undefined)return v;v=TG_shareAt(P,L);pCache.set(L,v);return v};
   const H=new Float64Array(maxFloor+1),want=new Set(S.borders);let L1=0;
@@ -55,7 +55,7 @@ function TG_prefix(mode,maxFloor){
     const V=TG_num('void')+bx('void');
     const pr={shiny:Math.min(1,(TG_num('shiny')+bx('shiny'))/100),awk:Math.min(1,(TG_num('awk')+bx('awakened'))/1e6),fab:Math.min(1,TG_num('fab')*(fab?2:1)/1e4),corr:Math.min(1,(TG_num('corr')+bx('corrupted'))/1e5),void:V>0?1/Math.ceil(1e7/V):0};
     let pb=1;for(const [q]of TG_BORDERS){if(want.has(q))pb*=pr[q];else if(S.exact)pb*=1-pr[q]}
-    H[f]=H[f-1]+Math.round(REWARDS_cardsOnFloor(f)*k)*pCard(L)*pb*skin;
+    H[f]=H[f-1]+perFloor(f)*pCard(L)*pb*skin;
   }
   return{H,L1,share:pCard(L1)};
 }

@@ -259,6 +259,8 @@ FULL_init=function(f){
 //     This gives every number in both in-game tables (17 bands, plus floors 250, 500, 750 and 1,000). Fabled = 1.5x, rounded per floor.
 //     Floor bonuses at full value: +16 Luck per 5 floors, +0.8 Shiny per 10, +2 Awakened per 15, +1 Corrupted per 12, +2 Void per 20.
 //     They ramp linearly from 45% at floor 25 to 100% at floor 250 (floors below 25 count at 45%).
+//     #94 Ascension upgrades (Abyss path): Deep Delve +4% and Eventide +6% Infinite cards, added together. The game rounds the floor's cards first
+//     (with the Fabled 1.5x), then adds the bonus and rounds again: matches all 16 numbers in the user's 4 screenshots (2027-01-01). Eventide needs Deep Delve.
 PATCH.newInfiniteRewards=true;
 if(PATCH.newInfiniteRewards&&typeof REWARDS_bonuses==='function'){
   const NR_BASE=[[651,50],[526,45],[451,40],[326,36],[226,32],[190,28],[150,25],[100,22],[75,18],[50,15],[35,12],[20,10],[10,8],[1,6]];
@@ -268,11 +270,17 @@ if(PATCH.newInfiniteRewards&&typeof REWARDS_bonuses==='function'){
   const NR_floorCards=f=>Math.round(NR_BASE.find(x=>f>=x[0])[1]*2*NR_ramp(f)*NR_deep(f));
   const NR_int=f=>Math.max(0,Math.floor(Number(f)||0));
   // Running totals up to floor 1,000; every floor after that gives the same amount.
-  const NR_table=k=>{const one=f=>Math.round(NR_floorCards(f)*k),sum=[0];for(let f=1;f<=1000;f++)sum[f]=sum[f-1]+one(f);const top=one(1000);return{one:f=>f>=1000?top:one(Math.max(1,f)),total:f=>f<=1000?sum[f]:sum[1000]+(f-1000)*top}};
-  PATCH.rewardTable=NR_table;
-  const NR_n=NR_table(1);
-  REWARDS_cardsOnFloor=f=>NR_n.one(NR_int(f));
-  REWARDS_totalCards=f=>NR_n.total(NR_int(f));
+  const NR_table=(k,pct)=>{const one=f=>Math.round(Math.round(NR_floorCards(f)*k)*(100+pct)/100),sum=[0];for(let f=1;f<=1000;f++)sum[f]=sum[f-1]+one(f);const top=one(1000);return{one:f=>f>=1000?top:one(Math.max(1,f)),total:f=>f<=1000?sum[f]:sum[1000]+(f-1000)*top}};
+  const NR_UPS={delve:4,eventide:6},NR_KEY='cbt-ascension-v1',NR_up={delve:false,eventide:false},NR_tables={};
+  try{const s=JSON.parse(localStorage.getItem(NR_KEY)||'{}')||{};NR_up.eventide=s.eventide===true;NR_up.delve=s.delve===true||NR_up.eventide}catch(_){}
+  const NR_pct=()=>Object.keys(NR_UPS).reduce((a,k)=>a+(NR_up[k]?NR_UPS[k]:0),0);
+  PATCH.cardUpgrades={on:k=>NR_up[k],pct:NR_pct,toggle(k){
+    NR_up[k]=!NR_up[k];if(k==='eventide'&&NR_up.eventide)NR_up.delve=true;if(k==='delve'&&!NR_up.delve)NR_up.eventide=false;
+    try{localStorage.setItem(NR_KEY,JSON.stringify(NR_up))}catch(_){}}};
+  // Cards for a mode ('normal' or 'fabled') with the chosen upgrades: one(floor) and total(floor).
+  PATCH.cardsFor=mode=>{const k=mode==='fabled'?1.5:1,p=NR_pct(),t=NR_tables[k+'|'+p]||(NR_tables[k+'|'+p]=NR_table(k,p));return{one:f=>t.one(NR_int(f)),total:f=>t.total(NR_int(f))}};
+  REWARDS_cardsOnFloor=f=>PATCH.cardsFor('normal').one(f);
+  REWARDS_totalCards=f=>PATCH.cardsFor('normal').total(f);
   REWARDS_bonuses=function(floor){
     floor=Math.max(0,Math.floor(Number(floor)||0));const out={};
     for(const[k,[step,gain]]of Object.entries(NR_STEPS)){
@@ -305,9 +313,9 @@ if(FABINF){
     return{hp,atk:Math.max(1,Math.floor(hp/2))};
   };
   if(typeof REWARDS_bonuses==='function'){
-    const FI_bon=REWARDS_bonuses,FI_t=PATCH.rewardTable(1.5),FI_int=f=>Math.max(0,Math.floor(Number(f)||0));
-    REWARDS_cardsOnFloor=f=>FI_t.one(FI_int(f));
-    REWARDS_totalCards=f=>FI_t.total(FI_int(f));
+    const FI_bon=REWARDS_bonuses;
+    REWARDS_cardsOnFloor=f=>PATCH.cardsFor('fabled').one(f);
+    REWARDS_totalCards=f=>PATCH.cardsFor('fabled').total(f);
     REWARDS_bonuses=f=>{const b=FI_bon(f),o={};for(const k in b)o[k]=Math.round(b[k]*1.5*10)/10;return o};
   }
 }
@@ -545,7 +553,7 @@ if(PATCH.compareTeams&&typeof window!=='undefined'&&typeof document!=='undefined
   const CT_stats=(t,i)=>{
     const r=t.result,runs=(r&&r.runs)||[];if(!runs.length)return null;
     const floors=runs.map(x=>Math.max(0,Number(x.cleared)||0)),secs=runs.map(x=>Number(x.seconds)||PATCH_totalRunSeconds(x)||0);
-    const rf=typeof MC_factor==='function'?MC_factor(r):1;const sumF=floors.reduce((a,b)=>a+b,0),sumS=secs.reduce((a,b)=>a+b,0),sumC=floors.reduce((a,f)=>a+REWARDS_totalCards(f),0)*rf;
+    const rf=typeof MC_factor==='function'?MC_factor(r):1;const sumF=floors.reduce((a,b)=>a+b,0),sumS=secs.reduce((a,b)=>a+b,0),CT_cards=PATCH.cardsFor(typeof MC_modeOf==='function'?MC_modeOf(r):FABINF?'fabled':'normal'),sumC=floors.reduce((a,f)=>a+CT_cards.total(f),0);
     const sorted=[...floors].sort((a,b)=>a-b),med=Math.round(Number(r.med)||sorted[Math.floor((sorted.length-1)/2)]);
     const lead=(t.cards||[]).find(c=>c&&c.name);
     const bn=REWARDS_bonuses(med)||{},bk=q=>Math.round((Number(bn[q])||0)*rf*10)/10;
@@ -656,7 +664,8 @@ PATCH.updateLog=[
     "Cleaner results: median floor, run time and cards earned up top, with bonuses and run enders as lists below",
     "Run enders now show a small picture of each card",
     "Card target: search for a card by name or weather instead of scrolling the whole list",
-    "Card table layout: Expand button to show more cards at once"
+    "Card table layout: Expand button to show more cards at once",
+    "New Ascension card upgrades in the Run simulator: turn on Deep Delve (+4% Infinite cards) and Eventide (+6%) if you own them. Cards earned, cards per hour and Card target all use them"
   ]},
   {v:'0.7.3',items:[
     "Polar Night: Rimeglass Herald, Hoarfrost Colossus, Boreal Wyrm and The Pale Regent added with their normal and Fabled abilities, as team cards and as Infinite Tower enemies",
