@@ -7,9 +7,9 @@
 if(typeof window==='undefined'||typeof document==='undefined'||window.__rewardSim||!PATCH.drops)return;window.__rewardSim=true;
 const D=PATCH.drops,KEY='cbt-rewardsim-v1',SAVED='cbt-rewards-v1',MAXF=100000,PAGE=180;
 const cur=()=>(typeof FABINF!=='undefined'&&FABINF)?'fabled':'normal';
-let R={open:false,from:'1',to:'1000',mode:cur(),weather:D.stats().weather,rift:!!D.stats().rift,useSet:false,setLuck:'',goal:'once',sort:'rare',card:'',want:0,exact:null,full:false,noFab:[]};
+let R={open:false,from:'1',to:'1000',mode:cur(),weather:D.stats().weather,rift:!!D.stats().rift,useSet:false,setLuck:'',goal:'once',sort:'rare',card:'',want:0,exact:null,full:false,noFab:[],by:'card',min:''};
 try{R={...R,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(_){}
-if(!D.W[R.weather])R.weather='None';if(R.mode!=='fabled')R.mode='normal';if(R.goal!=='until')R.goal='once';if(R.sort!=='strong')R.sort='rare';R.want&=31;if(!Array.isArray(R.noFab))R.noFab=[];if(!BY.has(R.card))R.card=BY.has(D.stats().card)?D.stats().card:'';
+if(!D.W[R.weather])R.weather='None';if(R.mode!=='fabled')R.mode='normal';if(R.goal!=='until')R.goal='once';if(R.by!=='rarity')R.by='card';if(R.sort!=='strong')R.sort='rare';R.want&=31;if(!Array.isArray(R.noFab))R.noFab=[];if(!BY.has(R.card))R.card=BY.has(D.stats().card)?D.stats().card:'';
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(R))}catch(_){}};
 const num=v=>Math.max(0,Number(String(v).replace(/,/g,''))||0),int=n=>Math.round(n).toLocaleString('en-US');
 const B=[['shiny','S','Shiny',1e2],['awk','A','Awakened',1e6],['fab','F','Fabled',1e4],['corr','C','Corrupted',1e5],['void','V','Void',1e7]];
@@ -74,7 +74,7 @@ function*roll(o,win=null){
   let add=(c,m,n)=>{cnt[c*32+m]+=n};const put=add;
   const split=(c,n,b,m)=>{if(!n)return;if(b===5){add(c,m,n);return}const k=b===2&&nof[c]?0:binom(n,p[b]);split(c,k,b+1,m|1<<b);split(c,n-k,b+1,m)};
   const draw=left=>{for(let i=0;left>0&&i<=last;i++){let n=binom(left,share[i]);if(!n)continue;left-=n;for(const s of skins[i]){const k=binom(n,D.SKIN);if(k){split(s,k,0,0);n-=k}}split(i,n,0,0)}};
-  const goal=win?list.indexOf(win.card):-1,wanted=(c,m)=>c===goal&&(win.exact?m===win.want:(m&win.want)===win.want);
+  const goal=win?list.indexOf(win.card):-1,wanted=(c,m)=>win.min?rare(list[c],m,win.min):c===goal&&(win.exact?m===win.want:(m&win.want)===win.want);
   const without=n=>{for(let got,hit=true;hit;){got=[];hit=false;add=(c,m,k)=>{got.push([c,m,k]);if(wanted(c,m))hit=true};draw(n);add=put;if(!hit)for(const x of got)put(...x)}};
   for(let f=o.from;f<=o.to;f++){
     const{L,pr}=D.odds(f,o.mode,o.weather,o.setL);p=B.map(b=>pr[b[0]]);
@@ -105,26 +105,50 @@ function odds(o,card,want,exact){
   }
   return{haz,ps,sum,mean,cards,chance:-Math.expm1(-sum)};
 }
-function until(o,card,want,exact){
-  const z=odds(o,card,want,exact),u=()=>1-Math.random();
+// Same for "any card that is 1 in min or rarer" (card x borders, the number the game shows). Border mixes are sorted by multiplier, so each card only needs
+// the summed chance of the mixes that are rare enough. one(f) = chance per card on floor f, hit(f) = one such card, drawn by its share of that chance.
+const rare=(c,m,min)=>c.rarityValue*MULT[m]>=min*(1-1e-9),MIX=MULT.map((_,m)=>m).sort((a,b)=>MULT[a]-MULT[b]);
+function rareOdds(o,min){
+  const pool=poolOf(o),last=pool.length-1,skins=[...BY.values()].filter(c=>c.isSecret),from=c=>{const k=MIX.findIndex(m=>rare(c,m,min));return k<0?32:k};
+  const sets=pool.map((b,i)=>{const sk=skins.filter(c=>D.base(c)===b);return[...sk.map((c,k)=>[c,D.SKIN*(1-D.SKIN)**k]),[b,(1-D.SKIN)**sk.length]].map(([c,w])=>({c,w,k:from(c),nof:noFabled(o,c)}))});
+  const mix=(pr,nof)=>MIX.map(m=>B.reduce((a,b,i)=>{const x=i===2&&nof?0:pr[b[0]];return a*(m>>i&1?x:1-x)},1));
+  const each=(f,fn)=>{const{L,pr}=D.odds(f,o.mode,o.weather,o.setL),P=[mix(pr,false),mix(pr,true)],T=P.map(p=>{const t=Array(33).fill(0);for(let k=31;k>=0;k--)t[k]=t[k+1]+p[k];return t});
+    let left=1;for(let i=0;i<=last&&left>0;i++){const x=shareOf(pool[i],L,i===last);for(const e of sets[i])if(e.k<32)fn(left*x*e.w*T[+e.nof][e.k],e,P[+e.nof]);left*=1-x}};
+  return{one(f){let p=0;each(f,x=>{p+=x});return Math.min(1,p)},
+    hit(f){const all=[];let sum=0;each(f,(x,e,P)=>{if(x>0){sum+=x;all.push([x,e,P])}});let u=Math.random()*sum,g=all[all.length-1];for(const a of all){u-=a[0];if(u<=0){g=a;break}}
+      const[,e,P]=g,ms=MIX.map((m,k)=>[m,k>=e.k?P[k]:0]).filter(a=>a[1]>0);let v=Math.random()*ms.reduce((a,x)=>a+x[1],0),m=ms[ms.length-1][0];for(const a of ms){v-=a[1];if(v<=0){m=a[0];break}}
+      return{card:e.c,m}}};
+}
+function hazard(o,one){
+  const per=PATCH.cardsFor(o.mode).one,haz=[],ps=[];let sum=0,mean=0,cards=0;
+  for(let f=o.from;f<=o.to;f++){const n=per(f),p=one(f);cards+=n;mean+=n*p;sum+=p>=1?(n?1e9:0):-n*Math.log1p(-p);haz.push(sum);ps.push(p)}
+  return{haz,ps,sum,mean,cards,chance:-Math.expm1(-sum)};
+}
+function until(o,card,want,exact,min=0){
+  const any=min?rareOdds(o,min):null,z=any?hazard(o,any.one):odds(o,card,want,exact),u=()=>1-Math.random();
   const need=q=>Math.max(1,Math.ceil(Math.log(q)/-z.sum-1e-9)); // runs so that only a share q of tries is still without it
-  if(!(z.sum>0))return{o,card,want,exact,...z,runs:Infinity};
+  if(!(z.sum>0))return{o,card,want,exact,min,...z,runs:Infinity};
   const runs=Math.max(1,Math.ceil(-Math.log(u())/z.sum)),h=-Math.log1p(-(1-u())*z.chance);
   let a=0,b=z.haz.length-1;while(a<b){const m=a+b>>1;if(z.haz[m]>h)b=m;else a=m+1}
   const floor=o.from+a,{pr}=D.odds(floor,o.mode,o.weather,o.setL);let m=want;
-  if(!exact)B.forEach((b,i)=>{if(!(want>>i&1)&&!(i===2&&noFabled(o,card))&&Math.random()<pr[b[0]])m|=1<<i});
-  return{o,card,want,exact,...z,runs,floor,p:z.ps[a],m,avg:1/z.chance,half:need(.5),most:need(.1),luck:-Math.expm1(-z.sum*runs)};
+  if(any)({card,m}=any.hit(floor));
+  else if(!exact)B.forEach((b,i)=>{if(!(want>>i&1)&&!(i===2&&noFabled(o,card))&&Math.random()<pr[b[0]])m|=1<<i});
+  return{o,card,want,exact,min,...z,runs,floor,p:z.ps[a],m,avg:1/z.chance,half:need(.5),most:need(.1),luck:-Math.expm1(-z.sum*runs)};
 }
 PATCH.rewardUntil=until; // for checks
 
 const FLAGS=['shiny','awakened','fabled','corrupted','void'],flagsOf=m=>Object.fromEntries(FLAGS.map((k,i)=>[k,!!(m>>i&1)]));
+const hunts={card:null,rarity:null}; // last Go until results; hunt is the one on screen
 let hunt=null,once=null,res=null,pick=new Set(),exactSet=null,find='',shown=PAGE,job=0;
+// Short names in order, for the size dropdown of Go until a rarity. The rarest card with every border is in the Dd range.
+const SIZES=[['K','thousand'],['M','million'],['B','billion'],['T','trillion'],['Q','quadrillion'],['Qi','quintillion'],['Sx','sextillion'],['Sp','septillion'],['Oc','octillion'],['No','nonillion'],['Dc','decillion'],['Ud','undecillion'],['Dd','duodecillion']];
 const el=document.createElement('section');el.className='panel reward-sim';
 const q=s=>el.querySelector(s);
 const sw=(attr,label,small='',tip='')=>`<label class="rs-sw"${tip?` title="${tip}"`:''}><input type="checkbox" ${attr}><span>${label}${small?` <em>${small}</em>`:''}</span></label>`;
 el.innerHTML=`<details class="rs-main"${R.open?' open':''}><summary class="panel-head"><div><span class="kicker">INFINITE REWARDS</span><h3>Reward simulator <i class="rs-tag">Experimental</i></h3></div><small>The Infinite rewards a run could give you</small></summary><div class="rs-body">
-<div class="rs-goal"><div class="rs-seg"><button type="button" data-rs-goal="once">One run</button><button type="button" data-rs-goal="until">Go until I get a card</button></div></div>
+<div class="rs-goal"><div class="rs-seg"><button type="button" data-rs-goal="once">One run</button><button type="button" data-rs-goal="card">Go until a card</button><button type="button" data-rs-goal="rarity">Go until a rarity</button></div></div>
 <div class="rs-target"><div class="rs-field"><span id="rs-card-l">Card you want</span><div class="tg-find"><input type="text" class="rs-card-find" role="combobox" aria-labelledby="rs-card-l" aria-expanded="false" aria-controls="rs-card-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search for a card…"><div class="tg-list" id="rs-card-list" role="listbox" hidden></div></div></div><div class="rs-field"><span>Borders</span><div class="rs-chips rs-want"></div></div></div>
+<div class="rs-target rs-rarity"><div class="rs-field"><span>Rarity you want</span><div class="rs-min"><input data-rs-in="min" autocomplete="off" spellcheck="false" placeholder="e.g. 100Sp" aria-label="Rarity you want"><select class="rs-size" aria-label="Size of the number"><option value="" disabled hidden>Size…</option>${SIZES.map(([k,n])=>`<option value="${k}">${k}: ${n}</option>`).join('')}</select></div></div><p class="rs-note rs-minsay"></p></div>
 <div class="rs-form">
 <div class="rs-field"><span>Mode</span><div class="rs-seg"><button type="button" data-rs-mode="normal">Normal</button><button type="button" data-rs-mode="fabled">Fabled</button></div></div>
 <div class="rs-field"><span>Floors cleared</span><div class="rs-range"><input data-rs-in="from" inputmode="numeric" aria-label="From floor"><i>to</i><input data-rs-in="to" inputmode="numeric" aria-label="To floor"></div></div>
@@ -149,8 +173,8 @@ function fill(){
   el.querySelectorAll('[data-rs-in]').forEach(i=>{if(i.type==='checkbox')i.checked=!!R[i.dataset.rsIn];else if(i!==A)i.value=R[i.dataset.rsIn]??''});
   q('[data-rs-in="setLuck"]').hidden=!R.useSet;
   el.querySelectorAll('[data-rs-stat]').forEach(i=>{if(i!==A)i.value=S[i.dataset.rsStat]??''});
-  const go=R.goal==='until';el.querySelectorAll('[data-rs-goal]').forEach(b=>{const on=b.dataset.rsGoal===R.goal;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
-  q('.rs-target').hidden=q('.rs-full').hidden=!go;q('.rs-hunt').hidden=!go||!hunt;q('.rs-out').hidden=!res;if(!q('.rs-run').disabled)q('.rs-run').textContent=runText();
+  const go=R.goal==='until';el.querySelectorAll('[data-rs-goal]').forEach(b=>{const on=b.dataset.rsGoal===(go?R.by:'once');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+  q('.rs-target').hidden=!go||R.by!=='card';q('.rs-rarity').hidden=!go||R.by!=='rarity';q('.rs-full').hidden=!go;minSay();q('.rs-hunt').hidden=!go||!hunt;q('.rs-out').hidden=!res;if(!q('.rs-run').disabled)q('.rs-run').textContent=runText();
   if(q('.rs-card-find')!==A)q('.rs-card-find').value=R.card;drawWant();clr();
   const t=state.teams.map((t,i)=>({i,r:t.result})).filter(x=>x.r&&x.r.med>0);
   q('.rs-teams').innerHTML=t.length?'<span>Use a result:</span>'+t.map(({i,r})=>{const m=typeof MC_modeOf==='function'?MC_modeOf(r):cur();return`<button type="button" data-rs-team="${i}" data-m="${m}">Team ${i+1}, floor ${int(r.med)}${m==='fabled'?' (Fabled)':''}</button>`}).join(''):'';
@@ -163,19 +187,27 @@ const norm=t=>String(t).toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/
 const isExact=()=>exactSet??pick.size>1,bits=m=>letters(m).length,wantExact=()=>!!R.want&&(R.exact??bits(R.want)>1);
 // Results stay until Clear or the tab is closed: switching the page between Normal and Fabled reloads it, so they are kept in sessionStorage.
 function ready(x){for(const e of x.out)e.s=stats(e.c,flagsOf(e.m));x.strong=[...x.out].sort((a,b)=>b.s.hp-a.s.hp||b.s.atk-a.s.atk||b.r-a.r);return x}
-const view=()=>{res=R.goal==='until'?R.full&&hunt?.res||null:once};
+const setHunt=h=>{hunt=hunts[R.by]=h};
+const view=()=>{hunt=hunts[R.by];res=R.goal==='until'?R.full&&hunt?.res||null:once};
 const pack=x=>{const names=[...new Set(x.out.map(e=>e.c.name))],at=new Map(names.map((n,i)=>[n,i]));return{o:x.o,total:x.total,names,out:x.out.map(e=>[at.get(e.c.name),e.m,e.n])}};
 const unpack=d=>{if(!d||!D.W[d.o.weather])return null;const cs=d.names.map(n=>BY.get(n));return cs.every(Boolean)?ready({o:d.o,total:d.total,out:d.out.map(([i,m,n])=>({c:cs[i],m,n,r:cs[i].rarityValue*MULT[m]}))}):null};
 function store(){try{
-  if(!once&&!hunt)return sessionStorage.removeItem(SAVED);
-  sessionStorage.setItem(SAVED,JSON.stringify({res:once&&pack(once),hunt:hunt&&Number.isFinite(hunt.runs)?{...hunt,haz:undefined,ps:undefined,card:hunt.card.name,res:hunt.res&&pack(hunt.res)}:null}));
+  const save=h=>h&&Number.isFinite(h.runs)?{...h,haz:undefined,ps:undefined,card:h.card.name,res:h.res&&pack(h.res)}:null;
+  if(!once&&!hunts.card&&!hunts.rarity)return sessionStorage.removeItem(SAVED);
+  sessionStorage.setItem(SAVED,JSON.stringify({res:once&&pack(once),card:save(hunts.card),rarity:save(hunts.rarity)}));
 }catch(_){}}
 function restore(){try{
   const d=JSON.parse(sessionStorage.getItem(SAVED)||'null');if(!d)return;
   once=unpack(d.res);
-  if(d.hunt&&BY.has(d.hunt.card)&&D.W[d.hunt.o.weather])hunt={...d.hunt,card:BY.get(d.hunt.card),res:unpack(d.hunt.res)};
+  for(const k in hunts){const h=d[k];if(h&&BY.has(h.card)&&D.W[h.o.weather])hunts[k]={...h,card:BY.get(h.card),res:unpack(h.res)}}
   view();if(res)draw();if(hunt)drawHunt();
-}catch(e){console.error(e);res=once=hunt=null}}
+}catch(e){console.error(e);res=once=hunt=hunts.card=hunts.rarity=null}}
+// Typed rarity: 100Sp, 1 in 100 sp, 2.5oc, 1e26, 5,000,000. Same short names as the calc shows.
+const UNIT={k:1e3,m:1e6,b:1e9,t:1e12,q:1e15,qa:1e15,qd:1e15,qi:1e18,sx:1e21,sp:1e24,oc:1e27,no:1e30,dc:1e33,ud:1e36,dd:1e39,td:1e42};
+const minParts=t=>/^(\d*\.?\d+(?:e\+?\d+)?)([a-z]*)$/.exec(String(t).toLowerCase().replace(/[,\s]/g,'').replace(/^1(in|\/)/,''));
+const minOf=t=>{const m=minParts(t);if(!m||(m[2]&&!UNIT[m[2]]))return 0;const n=+m[1]*(UNIT[m[2]]||1);return Number.isFinite(n)?n:0};
+const sizeOf=t=>{const u=minParts(t)?.[2],v=u&&UNIT[u];return v?SIZES[Math.round(Math.log10(v)/3)-1]?.[0]||'':''};
+const minSay=()=>{const n=minOf(R.min);q('.rs-size').value=sizeOf(R.min);q('.rs-minsay').textContent=n?`Any card that is 1 in ${compact(n)} or rarer counts, borders included.`:String(R.min).trim()?'Type a number and pick a size, like 100 and Sp.':'Card and borders together, the same number you see on your rewards.'};
 const runText=()=>R.goal==='until'?(hunt?'Try again':'Go until I get it'):once?'Simulate again':'Simulate rewards';
 const matches=()=>{const exact=isExact(),want=[...pick].reduce((a,i)=>i<5?a|1<<i:a,0),w=norm(find).split(' ').filter(Boolean);
   return(R.sort==='strong'?res.strong:res.out).filter(x=>(!pick.size||(pick.has(5)?!x.m:exact?x.m===want:(x.m&want)===want))&&(!w.length||(n=>w.every(k=>n.includes(k)))(norm(x.c.name))))};
@@ -222,11 +254,11 @@ const pct=p=>p>=.9995?'over 99.9%':p>=.1?(p*100).toFixed(1).replace(/\.0$/,'')+'
 const cond=u=>`${u.from===1?`runs to floor ${int(u.to)}`:`floors ${int(u.from)} to ${int(u.to)}`}, ${u.mode==='fabled'?'Fabled':'Normal'} Infinite, ${D.W[u.weather][2]}${u.setL?`, set luck ${int(u.setL)}`:''}${u.rift?', Holiday Rift':''}${u.pct?`, +${u.pct}% cards`:''}${locked(u)}`;
 function drawHunt(){
   const h=hunt;q('.rs-hunt').hidden=!h;if(!h)return;
-  const name=`${esc(h.card.name)}, ${h.want?borderName(h.want)+(h.exact?'':' or better'):'any borders'}`;
+  const name=h.min?`Any 1 in ${compact(h.min)} card or rarer`:`${esc(h.card.name)}, ${h.want?borderName(h.want)+(h.exact?'':' or better'):'any borders'}`;
   if(!Number.isFinite(h.runs)){q('.rs-hunt').innerHTML=`<p class="rs-err">${name}: no chance of dropping with these settings.</p>`;return}
   const luck=h.runs===1&&h.chance>=.5?'':h.luck<.25?`Lucky: only ${pct(h.luck)} of tries get it this fast.`:`${h.luck>.9?'Unlucky: ':''}${pct(h.luck)} of tries have it by now.`;
-  q('.rs-hunt').innerHTML=`<p class="rs-note">${name}: ${cond(h.o)}</p><button type="button" class="rs-best rs-got" title="See this card"><i class="rs-tile" style="--g:${grad(h.m)}">${pic(h.card)}</i><span><span>You got it on</span><b>Run ${big(h.runs)}</b><small>Floor ${int(h.floor)}, ${borderName(h.m)}</small>${luck?`<small>${luck}</small>`:''}</span></button>
-<dl class="rs-facts"><div><dt>Chance per run</dt><dd>${pct(h.chance)}</dd></div>${h.mean>=1.5?`<div><dt>Copies per run</dt><dd>${h.mean<10?h.mean.toFixed(1):big(h.mean)}</dd></div>`:`<div><dt>Average wait</dt><dd>${h.avg<10?h.avg.toFixed(1)+' runs':runsT(h.avg)}</dd></div>`}<div><dt>Half of tries have it by</dt><dd>${runsT(h.half)}</dd></div><div><dt>9 in 10 tries have it by</dt><dd>${runsT(h.most)}</dd></div></dl>`;
+  q('.rs-hunt').innerHTML=`<p class="rs-note">${name}: ${cond(h.o)}</p><button type="button" class="rs-best rs-got" title="See this card"><i class="rs-tile" style="--g:${grad(h.m)}">${pic(h.card)}</i><span><span>You got it on</span><b>Run ${big(h.runs)}</b>${h.min?`<strong>${esc(h.card.name)}</strong><small>${borderName(h.m)}, 1 in ${compact(h.card.rarityValue*MULT[h.m])}</small><small>Floor ${int(h.floor)}</small>`:`<small>Floor ${int(h.floor)}, ${borderName(h.m)}</small>`}${luck?`<small>${luck}</small>`:''}</span></button>
+<dl class="rs-facts"><div><dt>Chance per run</dt><dd>${pct(h.chance)}</dd></div>${h.mean>=1.5?`<div><dt>${h.min?'Cards like this per run':'Copies per run'}</dt><dd>${h.mean<10?h.mean.toFixed(1):big(h.mean)}</dd></div>`:`<div><dt>Average wait</dt><dd>${h.avg<10?h.avg.toFixed(1)+' runs':runsT(h.avg)}</dd></div>`}<div><dt>Half of tries have it by</dt><dd>${runsT(h.half)}</dd></div><div><dt>9 in 10 tries have it by</dt><dd>${runsT(h.most)}</dd></div></dl>`;
 }
 function draw(){q('.rs-out').hidden=!res;if(!res)return;drawSum();drawChips();drawGrid()}
 
@@ -294,20 +326,24 @@ function run(){
   const setL=R.useSet?num(R.setLuck):0,bad=!(to>=from)?'Enter a floor to reach that is at least the starting floor.':R.useSet&&!setL?'Enter a set luck, or turn Set luck off.':!setL&&!D.num('luck')?'Enter your Luck first.':'';
   say(bad);if(bad){if(!setL&&!D.num('luck'))q('.rs-mine').open=true;btn.textContent=runText();btn.disabled=false;return}
   const o={from,to,mode:R.mode,weather:R.weather,rift:R.rift,setL,pct:PATCH.cardUpgrades.pct(),noFab:[...R.noFab]};
-  let h=null;if(R.goal==='until'){
+  let h=null;if(R.goal==='until'&&R.by==='rarity'){
+    btn.disabled=false;const min=minOf(R.min);if(!min)return say('Enter a rarity first, like 100Sp or 5Oc.');
+    h=until(o,null,0,false,min);
+  }else if(R.goal==='until'){
     btn.disabled=false;const c=BY.get(R.card),b=c&&D.base(c),lock=b&&D.lock(b);if(!b)return say('Pick the card you want first.');
     if((D.rift(c)||D.rift(b))&&!R.rift)return say(`${c.name} only drops in the Holiday Rift. Turn on Holiday Rift first.`);
     if(lock&&lock!==R.weather)return say(`${c.name} only drops in ${D.W[lock]?.[2]||lock} weather. Change the weather first.`);
     if(R.want&4&&noFabled(o,c))return say(`You have not unlocked Fabled for ${c.name}. Turn it on under Fabled unlocks first.`);
-    h=until(o,c,R.want,wantExact());h.sig=sig();
-    if(!R.full||!Number.isFinite(h.runs)){hunt=h;view();store();fill();drawHunt();q('.rs-hunt').scrollIntoView({block:'nearest'});return}}
+    h=until(o,c,R.want,wantExact());
+  }
+  if(h){h.sig=sig();if(!R.full||!Number.isFinite(h.runs)){setHunt(h);view();store();fill();drawHunt();q('.rs-hunt').scrollIntoView({block:'nearest'});return}}
   return work(o,h);
 }
 // Rolls the cards: one run, or with h the run the wanted card dropped in.
 async function work(o,h){
   const id=++job,btn=q('.rs-run');btn.disabled=true;const g=roll(o,h);
   try{for(let x;;){const t=performance.now();do x=g.next();while(!x.done&&performance.now()-t<40);
-    if(id!==job)return;if(x.done){const all=ready(x.value);if(h){h.res=all;hunt=h}else once=all;view();store();break}
+    if(id!==job)return;if(x.done){const all=ready(x.value);if(h){h.res=all;setHunt(h)}else once=all;view();store();break}
     btn.textContent=`Simulating… ${Math.round(x.value*100)}%`;await new Promise(r=>setTimeout(r));if(id!==job)return}
     shown=PAGE;if(h)drawHunt();draw();if(h)q('.rs-hunt').scrollIntoView({block:'nearest'});
   }catch(e){console.error(e);say('Something went wrong while simulating.')}
@@ -322,11 +358,12 @@ function toggleFull(){
 for(const t of['input','change'])el.addEventListener(t,e=>{
   e.stopPropagation();const i=e.target,k=i.dataset.rsIn,s=i.dataset.rsStat;
   if(i.classList.contains('rs-card-find')){if(t==='input')list(true,i.value);return}
+  if(i.classList.contains('rs-size')){if(t!=='change')return;if(i.value){const m=minParts(R.min),x=m&&(m[2]||+m[1]<1000)&&+m[1]>0?m[1]:'1';R.min=x+i.value;keep();q('[data-rs-in=min]').value=R.min;minSay()}else minSay();return}
   if('rsWantx'in i.dataset){if(t==='change'){R.exact=i.checked;keep()}return}
   if(i.classList.contains('rs-find')){if(t==='input'){find=i.value;shown=PAGE;drawGrid()}return}
   if(t==='change'&&'rsExact'in i.dataset){exactSet=i.checked;shown=PAGE;drawGrid();return}
   if(t==='change'&&i.dataset.rsUp){const u=i.dataset.rsUp;PATCH.cardUpgrades.toggle(u);render();q(`[data-rs-up="${u}"]`).focus({preventScroll:true});return}
-  if(k){R[k]=i.type==='checkbox'?i.checked:i.value;keep();if(k==='useSet')fill();if(k==='full'&&t==='change')toggleFull()}
+  if(k){R[k]=i.type==='checkbox'?i.checked:i.value;keep();if(k==='useSet')fill();if(k==='min')minSay();if(k==='full'&&t==='change')toggleFull()}
   if(s){D.stats()[s]=i.value;if(t==='change'){D.save();D.refresh()}else D.save();q('.rs-mine>summary small').textContent=D.line()}
 });
 el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input:not([type=checkbox]):not(.rs-find):not(.rs-card-find)')){e.preventDefault();run()}});
@@ -335,8 +372,8 @@ el.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;e.stopPropagation();const d=b.dataset;
   if(b.classList.contains('rs-run'))return void run();
   if(b.classList.contains('rs-unl'))return openUnlocks();
-  if(b.classList.contains('rs-clear')){job++;if(R.goal==='until')hunt=null;else once=null;res=null;pick.clear();exactSet=null;find=q('.rs-find').value='';store();q('.rs-run').disabled=false;fill();q('.rs-run').focus({preventScroll:true})}
-  else if(d.rsGoal){R.goal=d.rsGoal;job++;q('.rs-run').disabled=false;q('.rs-err').hidden=true;pick.clear();exactSet=null;find=q('.rs-find').value='';shown=PAGE;keep();view();fill();draw()}
+  if(b.classList.contains('rs-clear')){job++;if(R.goal==='until')setHunt(null);else once=null;res=null;pick.clear();exactSet=null;find=q('.rs-find').value='';store();q('.rs-run').disabled=false;fill();q('.rs-run').focus({preventScroll:true})}
+  else if(d.rsGoal){R.goal=d.rsGoal==='once'?'once':'until';if(R.goal==='until')R.by=d.rsGoal;job++;q('.rs-run').disabled=false;q('.rs-err').hidden=true;pick.clear();exactSet=null;find=q('.rs-find').value='';shown=PAGE;keep();view();fill();drawHunt();fill();draw()}
   else if(d.rsWant){const i=+d.rsWant;if(i<0){R.want=0;R.exact=null}else R.want^=1<<i;keep();drawWant();q(`[data-rs-want="${i}"]`).focus({preventScroll:true})}
   else if(b.classList.contains('rs-got'))openCard({c:hunt.card,m:hunt.m,n:res?.out.find(x=>x.c===hunt.card&&x.m===hunt.m)?.n||1,r:hunt.card.rarityValue*MULT[hunt.m]},e.detail?null:b)
   else if(d.rsMode){R.mode=d.rsMode;keep();fill()}
@@ -354,8 +391,8 @@ const st=document.createElement('style');st.textContent=`
 .reward-sim summary h3::before{content:'▸';display:inline-block;width:18px;color:var(--muted);font-size:14px}.rs-main[open]>summary h3::before{content:'▾'}.reward-sim summary small{font-size:12px}
 .rs-tag{margin-left:6px;padding:3px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-style:normal;font-weight:700;vertical-align:2px}
 .rs-body{container-type:inline-size;padding:18px 20px 20px}
-.rs-goal{max-width:420px;margin-bottom:16px}.rs-target{display:grid;grid-template-columns:3fr 7fr;gap:14px;margin-bottom:14px}.rs-want{min-height:40px}.rs-hunt{scroll-margin-bottom:64px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:22px}.rs-hunt .rs-note,.rs-hunt .rs-err{grid-column:1/-1;margin:0 0 4px}.rs-facts{display:grid;align-content:center;gap:7px;margin:0;padding:12px 16px;border-radius:10px;background:var(--surface-3);font-size:13px}.rs-facts div{display:flex;justify-content:space-between;gap:12px}.rs-facts dt{color:var(--muted)}.rs-facts dd{margin:0;color:var(--text);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
-.rs-form{display:grid;grid-template-columns:3fr 3fr 4fr;gap:14px}.rs-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:12px}
+.rs-goal{max-width:520px;margin-bottom:16px}.rs-target{display:grid;grid-template-columns:3fr 7fr;gap:14px;margin-bottom:14px}.rs-want{min-height:40px}.rs-rarity{align-items:end;grid-template-columns:auto minmax(0,1fr)}.rs-min{display:grid;grid-template-columns:120px auto;gap:8px}.rs-min .rs-size{padding-right:6px}.rs-minsay{margin:0;min-height:40px;display:flex;align-items:center}.rs-best strong{display:block;margin:0 0 2px;color:var(--text);font-size:14px}.rs-hunt{scroll-margin-bottom:64px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:22px}.rs-hunt .rs-note,.rs-hunt .rs-err{grid-column:1/-1;margin:0 0 4px}.rs-facts{display:grid;align-content:center;gap:7px;margin:0;padding:12px 16px;border-radius:10px;background:var(--surface-3);font-size:13px}.rs-facts div{display:flex;justify-content:space-between;gap:12px}.rs-facts dt{color:var(--muted)}.rs-facts dd{margin:0;color:var(--text);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.rs-form{display:grid;grid-template-columns:minmax(0,290px) minmax(0,290px) minmax(0,max-content);gap:14px}.rs-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:12px}
 .rs-field{display:block;min-width:0}.rs-field>span{display:block;margin:0 0 6px;color:var(--muted);font-size:12px}
 .reward-sim input:not([type=checkbox]),.rs-field select{box-sizing:border-box;width:100%;height:40px;padding:0 12px;border:1px solid var(--line-strong,var(--line));border-radius:9px;background:var(--surface-1);color:var(--text);font-size:13px}
 .reward-sim input:focus-visible,.rs-field select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}.reward-sim [hidden]{display:none!important}
@@ -398,9 +435,9 @@ const st=document.createElement('style');st.textContent=`
 .rs-text{display:flex;flex-direction:column;justify-content:flex-end;height:46%;margin-top:auto}.rs-text b{flex:none;max-height:38px;overflow:hidden;line-height:1.12;white-space:nowrap}.rs-text p{min-height:0;max-height:78%;margin:4px 0 0;overflow:hidden;line-height:1.14}
 .rs-foot{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:6px;font-size:clamp(15px,5.4vw,20px)}.rs-foot span{font-size:18px;color:#fff01f}.rs-foot em{font-style:normal;white-space:nowrap}
 .rs-cap{margin:12px 0 0;color:#d5d9df;font:400 13px/1.5 system-ui,sans-serif}.rs-cap b{display:block;color:#fff;font-size:14px}.rs-close{margin-top:12px;min-height:40px;padding:0 26px;border:1px solid rgba(255,255,255,.3);border-radius:10px;background:#24262b;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer}.rs-close:focus-visible{outline:2px solid #fff;outline-offset:2px}
-@container(max-width:820px){.rs-target{grid-template-columns:minmax(0,1fr)}.rs-sum{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rs-tot{grid-column:1/-1}.rs-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.reward-sim .rs-find{max-width:none;flex-basis:100%}}
+@container(max-width:820px){.rs-target{grid-template-columns:minmax(0,1fr)}.rs-rarity{gap:8px}.rs-min{grid-template-columns:120px max-content}.rs-minsay{min-height:0}.rs-sum{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rs-tot{grid-column:1/-1}.rs-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.reward-sim .rs-find{max-width:none;flex-basis:100%}}
 @media(max-width:560px){.rs-ud{padding:12px}.rs-ub input{flex-basis:100%;height:44px;font-size:16px}.rs-uf .rs-ux{width:100%;min-height:44px}.rs-ug{grid-template-columns:repeat(auto-fill,minmax(70px,1fr))}}
-@container(max-width:560px){.rs-unl{grid-column:1/-1;min-height:40px}.rs-goal{max-width:none}.rs-hunt{grid-template-columns:minmax(0,1fr)}.rs-form{grid-template-columns:1fr}.rs-stats{grid-template-columns:1fr 1fr}.reward-sim input:not([type=checkbox]),.rs-field select,.rs-seg{height:44px;font-size:16px}.rs-sws{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}.rs-sws>.rs-sw{align-items:flex-start}.rs-sw span{line-height:20px}.rs-sw em{display:block;margin:0}.rs-setl{grid-column:1/-1}.rs-run{width:100%}.rs-sum{grid-template-columns:minmax(0,1fr)}.rs-chips button{min-height:38px}.rs-grid{grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px;padding:8px}}
+@container(max-width:560px){.rs-unl{grid-column:1/-1;min-height:40px}.rs-goal{max-width:none}.rs-hunt{grid-template-columns:minmax(0,1fr)}.rs-form{grid-template-columns:1fr}.rs-min{grid-template-columns:minmax(0,1fr) max-content}.rs-stats{grid-template-columns:1fr 1fr}.reward-sim input:not([type=checkbox]),.rs-field select,.rs-seg{height:44px;font-size:16px}.rs-sws{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}.rs-sws>.rs-sw{align-items:flex-start}.rs-sw span{line-height:20px}.rs-sw em{display:block;margin:0}.rs-setl{grid-column:1/-1}.rs-run{width:100%}.rs-sum{grid-template-columns:minmax(0,1fr)}.rs-chips button{min-height:38px}.rs-grid{grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px;padding:8px}}
 @media(max-width:760px){.reward-sim{margin-top:10px}.rs-body{padding:14px 12px}.reward-sim summary.panel-head small{display:none}}
 @media(min-width:1101px){[data-layout="table"] .shell:has(.reward-sim){grid-template-rows:repeat(6,auto) 1fr}[data-layout="table"] .reward-sim{grid-row:6;margin-top:0}[data-layout="table"] .shell:has(.reward-sim)>footer{grid-row:7}[data-layout="table"] .shell:has(.reward-sim) .workspace>.simulation{grid-row:2/span 6}}
 `;document.head.appendChild(st);

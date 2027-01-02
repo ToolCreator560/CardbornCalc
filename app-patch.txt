@@ -662,7 +662,7 @@ if(PATCH.teamBans&&typeof window!=='undefined'&&typeof document!=='undefined'&&t
 PATCH.updateLog=[
   {v:'0.7.5',items:[
     "New Reward simulator (experimental) at the bottom of the page: see what cards an Infinite run could give you for your stats, floors, mode, weather, Holiday Rift, set luck and Ascension upgrades",
-    "Go until I get a card: pick a card and its borders to see how many runs it takes, with the option to show everything from the run you got it on",
+    "Go until: pick a card and its borders, or a rarity like 100Sp, to see how many runs it takes, with the option to show everything from the run you got it on",
     "Filter your rewards by border combo, search them, or sort by rarest or strongest. Click a card to see it in full like in game",
     "Fabled unlocks: pick which cards you can roll Fabled so your simulated rewards match your account"
   ]},
