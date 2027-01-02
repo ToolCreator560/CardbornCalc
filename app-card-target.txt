@@ -42,18 +42,22 @@ function TG_bestSet(P){
   for(let n=1;n<=20000;n++){const L=Math.max(1,Math.ceil(r/n));if(seen.has(L))continue;seen.add(L);const v=TG_shareAt(P,L);if(v>best.share+1e-12)best={L,share:v};if(L===1)break}
   return best;
 }
+// Reward luck and border chances for cards earned on one floor (also used by the reward simulator). A set luck replaces reward luck (no weather, floor bonus or Fabled boost).
+function TG_odds(f,mode,weather,setL){
+  const[wm,wb]=TG_W[weather]||[1,0],k=TG_k(mode),fab=mode==='fabled',b=REWARDS_bonuses(f-1)||{},bx=q=>(Number(b[q])||0)*k;
+  const L=setL>0?setL:((TG_num('luck')+wb)*wm+bx('luck'))*(fab?TG_FAB_LUCK:1),V=TG_num('void')+bx('void');
+  return{L,pr:{shiny:Math.min(1,(TG_num('shiny')+bx('shiny'))/100),awk:Math.min(1,(TG_num('awk')+bx('awakened'))/1e6),fab:Math.min(1,TG_num('fab')*(fab?2:1)/1e4),corr:Math.min(1,(TG_num('corr')+bx('corrupted'))/1e5),void:V>0?1/Math.ceil(1e7/V):0}};
+}
+PATCH.drops={W:TG_W,SKIN:TG_SKIN,rift:TG_rift,lock:TG_lock,base:TG_base,odds:TG_odds,stats:()=>S,num:TG_num,save:()=>TG_save(),line:()=>TG_statsLine(),refresh:()=>TG_refreshAll()};
 // Expected target hits on each floor, as a prefix sum, for one mode.
 function TG_prefix(mode,maxFloor){
   const P=TG_pool();if(P.err)return P;const {tgt,pool,idx}=P;
-  const [wm,wb]=TG_W[S.weather]||[1,0],k=TG_k(mode),perFloor=PATCH.cardsFor(mode).one,fab=mode==='fabled',skin=tgt.isSecret?TG_SKIN:1;
+  const perFloor=PATCH.cardsFor(mode).one,skin=tgt.isSecret?TG_SKIN:1;
   const useSet=S.useSet&&TG_num('setLuck')>0,setL=TG_num('setLuck');
   const pCache=new Map(),pCard=L=>{let v=pCache.get(L);if(v!==undefined)return v;v=TG_shareAt(P,L);pCache.set(L,v);return v};
   const H=new Float64Array(maxFloor+1),want=new Set(S.borders);let L1=0;
   for(let f=1;f<=maxFloor;f++){
-    const b=REWARDS_bonuses(f-1)||{},bx=q=>(Number(b[q])||0)*k;
-    const L=useSet?setL:((TG_num('luck')+wb)*wm+bx('luck'))*(fab?TG_FAB_LUCK:1);if(f===1)L1=L; // set luck replaces reward luck (no weather, floor bonus or Fabled boost)
-    const V=TG_num('void')+bx('void');
-    const pr={shiny:Math.min(1,(TG_num('shiny')+bx('shiny'))/100),awk:Math.min(1,(TG_num('awk')+bx('awakened'))/1e6),fab:Math.min(1,TG_num('fab')*(fab?2:1)/1e4),corr:Math.min(1,(TG_num('corr')+bx('corrupted'))/1e5),void:V>0?1/Math.ceil(1e7/V):0};
+    const{L,pr}=TG_odds(f,mode,S.weather,useSet?setL:0);if(f===1)L1=L;
     let pb=1;for(const [q]of TG_BORDERS){if(want.has(q))pb*=pr[q];else if(S.exact)pb*=1-pr[q]}
     H[f]=H[f-1]+perFloor(f)*pCard(L)*pb*skin;
   }
@@ -150,6 +154,7 @@ function TG_setMsg(){
   return b.L===Math.round(L)?`${name}: <b>${TG_pct(v)}</b> of drops (this is the best set luck)`:`${name}: <b>${TG_pct(v)}</b> of drops. Best is ${b.L.toLocaleString('en-US')} (<b>${TG_pct(b.share)}</b>)`;
 }
 const TG_refresh=()=>{const o=root.querySelector('.card-target .tg-out');if(o)o.innerHTML=TG_results();const sm=root.querySelector('.card-target .tg-setmsg');if(sm)sm.innerHTML=TG_setMsg();const l=root.querySelector('.card-target .tg-stats > summary small');if(l)l.textContent=TG_statsLine()};
+const TG_refreshAll=()=>{root.querySelectorAll('.card-target [data-tg]').forEach(i=>{if(i.type!=='checkbox'&&i!==document.activeElement)i.value=S[i.dataset.tg]??''});TG_refresh()};
 let TG_t=0;const TG_later=()=>{clearTimeout(TG_t);TG_t=setTimeout(()=>{TG_save();TG_refresh()},200)};
 const TG_decorate=()=>{
   root.querySelectorAll('.card-target').forEach(x=>x.remove());
