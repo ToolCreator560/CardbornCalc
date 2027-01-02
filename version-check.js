@@ -1,5 +1,5 @@
 (()=>{
-  const CURRENT='73';
+  const CURRENT='74';
   let reloading=false;
   async function check(){
     if(reloading)return;
